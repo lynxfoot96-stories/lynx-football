@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete your account — Football Stories</title><link rel="icon" href="legal-logo.png" type="image/png">
+<meta name="description" content="Request the deletion of your Football Stories account and associated information.">
+<script>try{if(localStorage.getItem('fs96-theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
+<style>
+:root{--black:#08070a;--panel:#121116;--white:#f4f3f6;--muted:#a7a1b2;--line:#39333f;--accent:#a868ff;--danger:#c84148}
+html[data-theme=light]{--black:#f7f6fb;--panel:#fff;--white:#121116;--muted:#58536a;--line:#d5cfe0;--accent:#6927c7;--danger:#b92337}
+*{box-sizing:border-box}body{margin:0;background:var(--black);color:var(--white);font:16px/1.6 Inter,Arial,sans-serif}
+.delete-shell{max-width:740px;margin:0 auto;padding:112px 20px 60px}.delete-card{padding:clamp(20px,5vw,36px);background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.delete-card h1{font-size:clamp(30px,5vw,44px);line-height:1.13;letter-spacing:-.03em;margin:4px 0 16px}.delete-card h2{font-size:20px;margin-top:24px}.delete-card p,.delete-card li{color:var(--muted)}.delete-card a{color:var(--accent);text-decoration:underline}
+.delete-brand{display:flex;align-items:center;gap:12px;margin-bottom:16px;font-weight:700;font-size:13px;letter-spacing:.08em}.delete-brand img{width:44px;height:44px;object-fit:contain}
+.delete-card input:not([type=checkbox]){width:100%;margin:6px 0 18px;font:inherit;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--black);color:var(--white)}
+.delete-card label{font-weight:600;display:block}.delete-check{display:flex!important;align-items:flex-start;gap:8px;margin:12px 0 20px}.delete-check input{flex:none;margin-top:6px;accent-color:var(--accent)}.delete-button{font:inherit;font-weight:700;padding:12px 18px;background:var(--danger);color:#fff;border:0;border-radius:8px;cursor:pointer}.delete-button:disabled{opacity:.55;cursor:not-allowed}.delete-status{border-top:1px solid var(--line);padding-top:16px;margin-top:22px;overflow-wrap:anywhere}.delete-card [hidden]{display:none!important}.delete-card :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+</style></head><body>
+<script src="site-header.js" data-fixed></script>
+<main class="delete-shell"><article class="delete-card">
+<div class="delete-brand"><img src="legal-logo.png" alt="">FOOTBALL STORIES</div>
+<h1>Delete your account</h1>
+<p>Account deletion is permanent. It removes your Football Stories account and its saved profile, synchronized favorites, and Football Stories email contact, including newsletter and club-results subscriptions. It does not delete your Google or Microsoft account.</p>
+<p>Limited security, backup and delivery records may be retained as described in our <a href="privacy-policy.html">Privacy Policy</a>. Clear site data on any other device to remove locally cached information.</p>
+<p id="status" class="delete-status" role="status" aria-live="polite">Checking whether online deletion is available…</p>
+<p id="signin" hidden><a href="login.html?next=delete-account.html">Sign in again to continue &rarr;</a></p>
+<form id="delete-form" hidden>
+<p>Signed in as <strong id="account-email"></strong></p>
+<label for="confirm-email">Confirm your account email</label><input id="confirm-email" type="email" required autocomplete="off" maxlength="254">
+<label for="confirm-word">Type DELETE to confirm</label><input id="confirm-word" type="text" required autocomplete="off" autocapitalize="characters" maxlength="6" pattern="DELETE">
+<label class="delete-check"><input id="confirm-subscriptions" type="checkbox" required> I understand that this also removes my Football Stories email subscriptions and cannot be undone.</label>
+<button type="submit" class="delete-button" id="delete-go">Permanently delete my account</button>
+</form>
+<p id="home-link" hidden><a href="index.html">Return to Football Stories &rarr;</a></p>
+<h2>Can't sign in, or need help?</h2>
+<p><a href="mailto:football96editz0@gmail.com?subject=Football%20Stories%20account%20deletion%20request">Request account deletion by email</a>. Send your request from the email associated with your account if possible. We may ask you to verify your identity; never send your password or sign-in codes.</p>
+<p><a href="account.html">Back to account</a> · <a href="privacy-policy.html">Privacy Policy</a></p>
+</article></main>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)},accountEmail='';
+function note(t){$('status').textContent=t;}
+function showSignin(){ $('signin').hidden=false; $('delete-form').hidden=true; }
+function cleanLocal(email){
+  try {
+    var scope='fs96_favs_account_'+encodeURIComponent(email.toLowerCase());
+    localStorage.removeItem(scope);localStorage.removeItem(scope+'_pending');localStorage.removeItem('fs96_user_hint');
+  }catch(e){}
+}
+function check(){
+ fetch('/api/scores?action=deletion-status',{credentials:'same-origin',cache:'no-store'})
+ .then(function(r){if(!r.ok)throw Error('status');return r.json()})
+ .then(function(j){
+  if(j.enabled!==true){note('Online account deletion is not available in this deployment. You can use the email request option below.');return;}
+  if(!j.signedIn||!j.recent){note('For your security, sign in again using your existing login method. Then return here within ten minutes.');showSignin();return;}
+  if(!j.email){note('We could not verify an email for this account. Use the email request option below.');return;}
+  accountEmail=j.email;$('account-email').textContent=accountEmail;
+  note('Review the account address and confirm below.');$('delete-form').hidden=false;
+ }).catch(function(){note('Online deletion status is temporarily unavailable. Reload or use the email request option below.');});
+}
+$('delete-form').addEventListener('submit',function(e){
+ e.preventDefault();var b=$('delete-go');if(b.disabled)return;
+ var email=$('confirm-email').value.trim(),word=$('confirm-word').value;
+ if(email.toLowerCase()!==accountEmail.toLowerCase()||word!=='DELETE'||!$('confirm-subscriptions').checked){note('Enter your account email, DELETE, and confirm the subscription removal.');return;}
+ b.disabled=true;note('Processing your deletion request. Do not close this page yet.');
+ fetch('/api/scores?action=deleteaccount',{method:'POST',credentials:'same-origin',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,confirmation:word,removeSubscriptions:true})})
+ .then(function(r){return r.json().then(function(j){return {ok:r.ok&&j.ok===true,error:j.error};})})
+ .then(function(j){
+  if(j.ok){cleanLocal(accountEmail);$('delete-form').hidden=true;$('signin').hidden=true;$('home-link').hidden=false;note('Your Football Stories account and email contact have been deleted. You are signed out.');return;}
+  b.disabled=false;
+  if(j.error==='recent_signin_required'||j.error==='not_logged_in'||j.error==='account_changed'){note('Sign in again and check the account address before continuing.');showSignin();return;}
+  if(j.error==='email_cleanup_failed'){note('We could not remove the email contact. The account was not deleted; please try again or email support.');return;}
+  if(j.error==='account_cleanup_failed'){note('The email contact was removed, but account deletion could not be completed. Retry or contact support.');return;}
+  note('We could not confirm deletion. Please check your account or contact support before trying again.');
+ }).catch(function(){b.disabled=false;note('We could not confirm the result. Check whether you can still access your account or contact support.');});
+});
+check();
+})();
+</script><script src="player-search.js"></script></body></html>

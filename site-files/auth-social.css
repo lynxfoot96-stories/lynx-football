@@ -1,0 +1,18 @@
+.social-auth { margin: 0 0 22px; }
+.social-auth[hidden], .social-auth button[hidden] { display: none; }
+.social-auth button {
+  width: 100%; min-height: 48px; display: flex; align-items: center;
+  justify-content: center; gap: 12px; margin: 0 0 10px; padding: 11px 16px;
+  color: var(--white); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.social-auth button:hover { border-color: var(--purple-bright); }
+.social-auth button:focus-visible { outline: 2px solid var(--purple-bright); outline-offset: 3px; }
+.social-auth button:disabled { opacity: .65; cursor: wait; }
+.social-auth svg { width: 20px; height: 20px; flex: none; }
+.social-auth .social-terms { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 12px 0 0; }
+.social-terms a { text-decoration: underline; }
+.social-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 0; font-size: 13px; color: var(--muted); }
+.social-divider::before, .social-divider::after { content: ''; height: 1px; background: var(--line); flex: 1; }
+
+#social-note { margin: 0 0 14px; }

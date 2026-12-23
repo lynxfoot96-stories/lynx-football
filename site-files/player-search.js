@@ -274,7 +274,7 @@
       '<div class="fs-search-results"></div>';
     wrap.innerHTML = barMode
       ? '<div class="fs-bar-field">' + SEARCH_ICON +
-          '<input type="search" class="fs-search-input fs-bar-input" placeholder="Search players, clubs, leagues&hellip;" autocomplete="off" aria-haspopup="true" aria-expanded="false" aria-label="Search players, clubs and leagues">' +
+          '<input type="search" class="fs-search-input fs-bar-input" placeholder="Search players, clubs, leagues&hellip;" autocomplete="off" aria-label="Search players, clubs and leagues">' +
           '<span class="fs-bar-kbd">' + (isMac ? '\u2318K' : 'Ctrl K') + '</span></div>' +
         '<div class="fs-search-panel">' + CHIPS + '</div>'
       : '<button type="button" class="fs-search-btn" aria-haspopup="true" aria-expanded="false" aria-label="Search players, clubs and leagues">' + SEARCH_ICON + '</button>' +
@@ -312,7 +312,7 @@
 
     function open() {
       panel.classList.add('open');
-      btn.setAttribute('aria-expanded', 'true');
+      if (!barMode) btn.setAttribute('aria-expanded', 'true');
       setTimeout(function () { input.focus(); }, 0);
       buildIndex();                       // warm the player index
       clubDirectory().then(function (d) { clubList = buildClubs(d); render(); });
@@ -321,7 +321,7 @@
     }
     function close() {
       panel.classList.remove('open');
-      btn.setAttribute('aria-expanded', 'false');
+      if (!barMode) btn.setAttribute('aria-expanded', 'false');
     }
     var localList = [], remoteItem = null, remoteState = 'idle', remoteSeq = 0, remoteTimer = null;
 
@@ -459,7 +459,7 @@
     if (e.target.closest && e.target.closest('.fs-search-wrap')) return;
     document.querySelectorAll('.fs-search-panel.open').forEach(function (p) {
       p.classList.remove('open');
-      var b = p.parentNode.querySelector('.fs-search-btn') || p.parentNode.querySelector('.fs-bar-input');
+      var b = p.parentNode.querySelector('.fs-search-btn');
       if (b) b.setAttribute('aria-expanded', 'false');
     });
   });

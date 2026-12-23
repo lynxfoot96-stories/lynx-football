@@ -1,0 +1,125 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.join(__dirname, '../site-files/api/_lib/auth.js'), 'utf8');
+const uuid = '11111111-2222-4333-8444-555555555555';
+const email = 'fan@example.invalid';
+const account = {id:uuid,email,email_confirmed_at:'2026-01-01T00:00:00Z'};
+const host = 'site-files-100.vercel.app', origin = 'https://'+host;
+const base = 'https://supabase.example.invalid';
+const contactURL = 'https://api.brevo.com/v3/contacts/fan%40example.invalid?identifierType=email_id';
+function jwt({age=0,method='password',sub=uuid}={}) {
+  return 'mock.'+Buffer.from(JSON.stringify({sub,amr:[{method,timestamp:Math.floor(Date.now()/1000)-age}]})).toString('base64url')+'.mock';
+}
+function setup(responses=[], overrides={}) {
+  const calls=[];
+  const ctx={
+    require: n=>n==='./club-results'?{}:require(n), module:{exports:{}},
+    process:{env:{SUPABASE_URL:base,SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'server-key',BREVO_API_KEY:'email-key',
+      FS_ACCOUNT_DELETION_ENABLED:'true',FS_BREVO_DEDICATED:'true',...overrides}},
+    Buffer,URL,URLSearchParams,AbortSignal,console,
+    fetch:async(url,opts)=>{
+      calls.push({url,opts});
+      if(!responses.length)throw Error('unexpected network request');
+      const [status,data]=responses.shift();
+      if(status==='throw')throw Error('connection lost');
+      return {status,ok:status>=200&&status<300,text:async()=>JSON.stringify(data)};
+    }
+  };
+  vm.runInNewContext(source,ctx);
+  async function run(action,req={}){
+    const out={headers:{}},res={setHeader(k,v){out.headers[k]=v},status(s){out.status=s;return this},
+      json(d){out.body=JSON.parse(JSON.stringify(d));return this},end(){return this}};
+    await ctx.module.exports.handleAuth({method:'GET',query:{},...req,headers:{host,...req.headers}},res,action);
+    return out;
+  }
+  return {run,calls};
+}
+const confirmation={email,confirmation:'DELETE',removeSubscriptions:true};
+const post=(body=confirmation, token=jwt(), headers={})=>({method:'POST',body,headers:{origin,cookie:'fs_at='+token,...headers}});
+test('deletion defaults to disabled and requires a dedicated Brevo workspace and both service keys',async()=>{
+  for(const key of ['FS_ACCOUNT_DELETION_ENABLED','FS_BREVO_DEDICATED','BREVO_API_KEY','SUPABASE_SERVICE_ROLE_KEY']){
+    const {run,calls}=setup([],{[key]:''});
+    assert.deepEqual((await run('deletion-status')).body,{enabled:false});
+    assert.equal((await run('deleteaccount',post())).status,503);
+    assert.equal(calls.length,0);
+  }
+});
+test('read-only status is no-store and recognizes logged-out users',async()=>{
+  const {run,calls}=setup();
+  const r=await run('deletion-status');
+  assert.equal(r.headers['Cache-Control'],'no-store');
+  assert.deepEqual(r.body,{enabled:true,signedIn:false});
+  assert.equal(calls.length,0);
+});
+test('blocks GET, missing/cross-site origin and incomplete confirmation before network',async()=>{
+  const {run,calls}=setup();
+  assert.equal((await run('deleteaccount')).status,405);
+  assert.equal((await run('deleteaccount',post(confirmation,jwt(),{origin:undefined}))).status,403);
+  assert.equal((await run('deleteaccount',post(confirmation,jwt(),{origin:'https://other.invalid'}))).status,403);
+  assert.equal((await run('deleteaccount',post(confirmation,jwt(),{'sec-fetch-site':'cross-site'}))).status,403);
+  assert.equal((await run('deleteaccount',post({...confirmation,confirmation:'delete'}))).status,400);
+  assert.equal((await run('deleteaccount',post({...confirmation,removeSubscriptions:false}))).status,400);
+  assert.equal(calls.length,0);
+});
+test('requires a current authenticated account',async()=>{
+  const {run,calls}=setup();
+  const r=await run('deleteaccount',{method:'POST',headers:{origin},body:confirmation});
+  assert.equal(r.status,401); assert.equal(calls.length,0);
+});
+test('stale, invalid, wrong-subject or refresh-only authentication gets no deletion requests',async()=>{
+  for(const token of [jwt({age:601}),jwt({sub:'other'}),jwt({method:'token_refresh'}),'malformed']){
+    const {run,calls}=setup([[200,account]]);
+    const r=await run('deleteaccount',post(confirmation,token));
+    assert.equal(r.body.error,'recent_signin_required'); assert.equal(calls.length,1);
+  }
+});
+test('cannot delete another account or account lacking verified email',async()=>{
+  let t=setup([[200,account]]);
+  assert.equal((await t.run('deleteaccount',post({...confirmation,email:'other@example.invalid'}))).body.error,'account_changed');
+  assert.equal(t.calls.length,1);
+  t=setup([[200,{...account,email_confirmed_at:null}]]);
+  assert.equal((await t.run('deleteaccount',post())).body.error,'identity_unverified');
+  assert.equal(t.calls.length,1);
+});
+test('failed email cleanup stops before admin account deletion',async()=>{
+  const {run,calls}=setup([[200,account],[503,{}]]);
+  const r=await run('deleteaccount',post());
+  assert.equal(r.body.error,'email_cleanup_failed'); assert.equal(calls.length,2);
+});
+test('deletion accepts a recent password or OAuth session, targets only verified user, clears cookies',async()=>{
+  for(const method of ['password','oauth']){
+    const {run,calls}=setup([[200,account],[204,{}],[200,{}]]);
+    const r=await run('deleteaccount',post({...confirmation,user_id:'attacker-supplied'},jwt({method})));
+    assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true});
+    assert.equal(calls[0].url,base+'/auth/v1/user');
+    assert.equal(calls[0].opts.headers.apikey,'anon');
+    assert.equal(calls[1].url,contactURL);assert.equal(calls[1].opts.method,'DELETE');
+    assert.equal(calls[2].url,base+'/auth/v1/admin/users/'+uuid);
+    assert.equal(calls[2].opts.headers.authorization,'Bearer server-key');
+    assert.deepEqual(JSON.parse(calls[2].opts.body),{should_soft_delete:false});
+    assert.ok(r.headers['Set-Cookie'].every(c=>/Max-Age=0/.test(c)));
+    assert.equal(calls.length,3);
+  }
+});
+test('absent Brevo contact permits retry; a Supabase failure is not reported as deletion success',async()=>{
+  const {run,calls}=setup([[200,account],[404,{}],[500,{}]]);
+  const r=await run('deleteaccount',post());
+  assert.equal(r.status,502);assert.equal(r.body.error,'account_cleanup_failed');
+  assert.equal(r.headers['Set-Cookie'],undefined);assert.equal(calls.length,3);
+});
+test('timeout result remains unconfirmed, never reports completion',async()=>{
+  const {run}=setup([[200,account],[204,{}],['throw',{}]]);
+  assert.equal((await run('deleteaccount',post())).body.error,'deletion_unconfirmed');
+});
+test('expired access token followed by refresh does not count as recent authentication',async()=>{
+  const {run,calls}=setup([[401,{}],[200,{access_token:jwt({age:1000}),refresh_token:'new-refresh',user:account}]]);
+  const r=await run('deleteaccount',post(confirmation,jwt(),{cookie:'fs_at=expired; fs_rt=old-refresh'}));
+  assert.equal(r.body.error,'recent_signin_required');assert.equal(calls.length,2);
+});
+test('the existing scores function routes both deletion actions',()=>{
+  const scores=fs.readFileSync(path.join(__dirname,'../site-files/api/scores.js'),'utf8');
+  assert.match(scores,/new Set\(\[[^\n]*'deletion-status'[^\n]*'deleteaccount'/);
+});

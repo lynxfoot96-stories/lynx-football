@@ -70,8 +70,7 @@ async function handleSubscribe(req, res) {
       signal: AbortSignal.timeout(8000)
     });
     if (r.status === 201 || r.status === 204) return res.status(200).json({ ok: true });
-    var detail = await r.text().catch(function () { return ''; });
-    console.error('Brevo error', r.status, detail.slice(0, 300));
+    console.error('Brevo error', r.status);
     return res.status(502).json({ error: 'provider_error' });
   } catch (err) {
     console.error('Brevo request failed', err && err.message);

@@ -1,0 +1,159 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+
+const source = fs.readFileSync(path.join(__dirname, '../site-files/api/_lib/auth.js'), 'utf8');
+const host = 'site-files-100.vercel.app';
+const origin = 'https://' + host;
+const base = 'https://auth.example.invalid';
+function setup(responses = [], overrides = {}) {
+  const calls = [];
+  const ctx = {
+    require: name => name === './club-results' ? {} : require(name),
+    module: { exports: {} },
+    process: { env: { SUPABASE_URL: base, SUPABASE_ANON_KEY: 'test-key', FS_OAUTH_GOOGLE_ENABLED: 'true', FS_OAUTH_MICROSOFT_ENABLED: 'true', ...overrides } },
+    URL, URLSearchParams, AbortSignal, console,
+    fetch: async (url, opts) => {
+      calls.push({url, opts});
+      if (!responses.length) throw Error('unexpected network request');
+      const [status, payload] = responses.shift();
+      return { status, ok: status >= 200 && status < 300, text: async () => JSON.stringify(payload) };
+    }
+  };
+  vm.runInNewContext(source, ctx);
+  async function run(action, req = {}) {
+    const result = { headers: {} };
+    const res = {
+      setHeader(k,v){ result.headers[k] = v; },
+      status(s){ result.status = s; return this; },
+      json(d){ result.body = JSON.parse(JSON.stringify(d)); return this; },
+      end(){ return this; }
+    };
+    await ctx.module.exports.handleAuth({ method: 'GET', query: {}, ...req, headers: {host, ...req.headers} }, res, action);
+    return result;
+  }
+  return { calls, run };
+}
+const settings = [200, { external: { google:true, azure:true, github:true } }];
+const session = [200, {access_token:'access', refresh_token:'refresh', expires_in:3600, user:{id:'id',email:'fan@example.invalid'}}];
+const post = (body, headers = {origin}) => ({ method:'POST', body, headers });
+const attempt = (r) => r.headers['Set-Cookie'].split(';')[0];
+const pending = (r) => JSON.parse(decodeURIComponent(attempt(r).slice('fs_oauth='.length)));
+
+test('provider discovery exposes only Google and Microsoft, never caching', async () => {
+  const {run} = setup([settings]);
+  const r = await run('oauth-providers');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.providers, ['google','azure']);
+  assert.equal(r.headers['Cache-Control'], 'no-store');
+});
+test('disabled and unavailable providers fail closed', async () => {
+  const {run} = setup([[200,{external:{google:false,azure:true}}], [503,{}]]);
+  const r = await run('oauth-start', post({provider:'google'}));
+  assert.equal(r.body.error, 'provider_disabled');
+  assert.equal(r.headers['Set-Cookie'], undefined);
+  const a = await run('oauth-providers');
+  assert.equal(a.status,503);
+});
+test('invalid provider and cross-origin starts never call Supabase', async () => {
+  const {run,calls} = setup();
+  assert.equal((await run('oauth-start',post({provider:'github'}))).status,400);
+  assert.equal((await run('oauth-start',post({provider:'google'},{origin:'https://other.invalid'}))).status,403);
+  assert.equal((await run('oauth-start',post({provider:'google'},{}))).status,403);
+  assert.equal((await run('oauth-start',post({provider:'google'},{origin,'sec-fetch-site':'cross-site'}))).status,403);
+  assert.equal(calls.length,0);
+});
+test('Google uses S256 PKCE, a short-lived HttpOnly cookie and a fixed callback', async () => {
+  const {run} = setup([settings]);
+  const r = await run('oauth-start',post({provider:'google',next:'following.html?tab=clubs'}));
+  assert.equal(r.status,200);
+  const url = new URL(r.body.url), cookie = r.headers['Set-Cookie'], p=pending(r);
+  assert.equal(url.origin,base);
+  assert.equal(url.pathname,'/auth/v1/authorize');
+  assert.equal(url.searchParams.get('provider'),'google');
+  assert.equal(url.searchParams.get('redirect_to'),origin+'/api/scores?action=oauth-callback');
+  assert.equal(url.searchParams.get('code_challenge_method'),'s256');
+  assert.equal(url.searchParams.get('code_challenge'),crypto.createHash('sha256').update(p.verifier).digest('base64url'));
+  assert.equal(p.next,'following.html?tab=clubs');
+  assert.match(cookie,/HttpOnly; SameSite=Lax; Max-Age=600; Secure/);
+  assert.ok(!r.body.url.includes(p.verifier));
+});
+test('Microsoft requests email and rejects external redirect targets', async () => {
+  const {run} = setup([settings]);
+  const r=await run('oauth-start',post({provider:'azure',next:'//attacker.invalid',page:'signup'}));
+  const url=new URL(r.body.url);
+  assert.equal(url.searchParams.get('provider'),'azure');
+  assert.equal(url.searchParams.get('scopes'),'email');
+  assert.deepEqual(pending(r).next,'index.html');
+  assert.equal(pending(r).page,'signup.html');
+});
+test('fresh verifier per attempt', async () => {
+  const {run}=setup([settings,settings]);
+  const a=await run('oauth-start',post({provider:'google'}));
+  const b=await run('oauth-start',post({provider:'google'}));
+  assert.notEqual(pending(a).verifier,pending(b).verifier);
+});
+test('callback exchanges code on server and creates existing session cookies only', async () => {
+  const {run,calls}=setup([settings,session]);
+  const start=await run('oauth-start',post({provider:'google',next:'account.html'}));
+  const r=await run('oauth-callback',{query:{code:'single-use-code'},headers:{cookie:attempt(start)}});
+  assert.equal(r.status,303);
+  assert.equal(r.headers.Location,'/account.html');
+  assert.equal(r.headers['Referrer-Policy'],'no-referrer');
+  assert.equal(calls[1].url,base+'/auth/v1/token?grant_type=pkce');
+  assert.deepEqual(JSON.parse(calls[1].opts.body),{auth_code:'single-use-code',code_verifier:pending(start).verifier});
+  assert.deepEqual(Array.from(r.headers['Set-Cookie'].map(v=>v.split(';')[0])),['fs_at=access','fs_rt=refresh','fs_oauth=']);
+  assert.match(r.headers['Set-Cookie'][0],/HttpOnly; SameSite=Lax; Max-Age=3600; Secure/);
+  assert.equal(calls.length,2,'no Brevo/football API request');
+});
+test('unsolicited callback does not exchange a code or alter existing session', async () => {
+  const {run,calls}=setup();
+  const r=await run('oauth-callback',{query:{code:'attacker-code'}});
+  assert.equal(r.status,303);
+  assert.equal(r.headers.Location,'/login.html?oauth_error=restart');
+  assert.match(r.headers['Set-Cookie'],/^fs_oauth=;/);
+  assert.equal(calls.length,0);
+});
+test('denial goes back to originating page with safe message; no token exchange', async () => {
+  const {run,calls}=setup([settings]);
+  const a=await run('oauth-start',post({provider:'azure',page:'signup',next:'account.html'}));
+  const r=await run('oauth-callback',{query:{error:'access_denied',error_description:'private details'},headers:{cookie:attempt(a)}});
+  assert.equal(r.headers.Location,'/signup.html?oauth_error=cancelled&next=account.html');
+  assert.equal(calls.length,1);
+});
+test('invalid code never creates session cookies or exposes provider error', async () => {
+  const {run}=setup([settings,[400,{message:'private details'}]]);
+  const a=await run('oauth-start',post({provider:'google'}));
+  const r=await run('oauth-callback',{query:{code:'bad-code'},headers:{cookie:attempt(a)}});
+  assert.equal(r.headers.Location,'/login.html?oauth_error=restart');
+  assert.match(r.headers['Set-Cookie'],/^fs_oauth=;/);
+});
+test('incomplete token response fails safely', async () => {
+  const {run}=setup([settings,[200,{access_token:'partial'}]]);
+  const a=await run('oauth-start',post({provider:'google'}));
+  const r=await run('oauth-callback',{query:{code:'bad-code'},headers:{cookie:attempt(a)}});
+  assert.equal(r.headers.Location,'/login.html?oauth_error=restart');
+  assert.match(r.headers['Set-Cookie'],/^fs_oauth=;/);
+});
+test('existing email login still uses the original cookies and public profile', async () => {
+  const {run,calls}=setup([session]);
+  const r=await run('login',post({email:'fan@example.invalid',password:'some-password'}));
+  assert.equal(r.status,200);
+  assert.equal(r.body.user.email,'fan@example.invalid');
+  assert.equal(calls[0].url,base+'/auth/v1/token?grant_type=password');
+  assert.deepEqual(Array.from(r.headers['Set-Cookie'].map(v=>v.split(';')[0])),['fs_at=access','fs_rt=refresh']);
+});
+test('OAuth action routes are dispatched by the existing function', () => {
+  const scores = fs.readFileSync(path.join(__dirname,'../site-files/api/scores.js'),'utf8');
+  for(const a of ['oauth-providers','oauth-start','oauth-callback']) assert.match(scores,new RegExp("new Set\\(\\[[^\\n]*'"+a+"'"));
+});
+
+test('release gate defaults to no provider without contacting Supabase', async () => {
+  const {run,calls} = setup([], { FS_OAUTH_GOOGLE_ENABLED:'', FS_OAUTH_MICROSOFT_ENABLED:'' });
+  assert.deepEqual((await run('oauth-providers')).body.providers, []);
+  assert.equal((await run('oauth-start',post({provider:'azure'}))).body.error,'provider_disabled');
+  assert.equal(calls.length,0);
+});
