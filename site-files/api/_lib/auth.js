@@ -13,6 +13,8 @@
 //   BREVO_LIST_ID                already set (newsletter list). Members go here too...
 //   BREVO_MEMBERS_LIST_ID        OPTIONAL: numeric id of a separate "Members" list in Brevo
 
+const { randomBytes, createHash } = require('node:crypto');
+const OAUTH_COOKIE = 'fs_oauth';
 const AT = 'fs_at'; // access cookie
 const RT = 'fs_rt'; // refresh cookie
 
@@ -57,11 +59,11 @@ function cookie(req, name, value, maxAge) {
   return name + '=' + encodeURIComponent(value) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAge + secure;
 }
 
-function setSession(req, res, s) {
+function setSession(req, res, s, extraCookies) {
   res.setHeader('Set-Cookie', [
     cookie(req, AT, s.access_token, Math.max(60, Number(s.expires_in) || 3600)),
     cookie(req, RT, s.refresh_token, 60 * 60 * 24 * 30)
-  ]);
+  ].concat(extraCookies || []));
 }
 
 function clearSession(req, res) {
@@ -96,6 +98,87 @@ function sameOrigin(req) {
   var o = req.headers.origin;
   if (!o) return true;
   try { return new URL(o).host === String(req.headers.host || ''); } catch (e) { return false; }
+}
+
+/* ---------- OAuth: server-side PKCE, using the existing HttpOnly session ---------- */
+const OAUTH_PROVIDERS = ['google', 'azure'];
+const OAUTH_FLAGS = { google: 'FS_OAUTH_GOOGLE_ENABLED', azure: 'FS_OAUTH_MICROSOFT_ENABLED' };
+function safeNext(value) {
+  // Only allow navigation to a local HTML page (optionally with search/hash).
+  if (typeof value !== 'string' || value.length > 500 || !/^[a-z0-9-]+\.html(?:[?#][^\r\n]*)?$/i.test(value)) return 'index.html';
+  return value;
+}
+function oauthOrigin(req) {
+  const host = String(req.headers.host || '');
+  if (!/^[a-z0-9.-]+(?::[0-9]{1,5})?$/i.test(host)) return '';
+  const local = /^(localhost|127\.0\.0\.1)(?::[0-9]+)?$/i.test(host);
+  return new URL((local ? 'http://' : 'https://') + host).origin;
+}
+async function oauthProviders() {
+  const enabled = OAUTH_PROVIDERS.filter(provider => process.env[OAUTH_FLAGS[provider]] === 'true');
+  if (!enabled.length) return [];
+  const settings = await gotrue('/settings', { method: 'GET' });
+  if (!settings.ok || !settings.data.external) throw Error('oauth_settings_unavailable');
+  return enabled.filter(provider => settings.data.external[provider] === true);
+}
+function oauthRedirect(res, page, reason, next) {
+  const query = new URLSearchParams({ oauth_error: reason });
+  if (next && next !== 'index.html') query.set('next', safeNext(next));
+  res.setHeader('Location', '/' + page + '?' + query.toString());
+  return res.status(303).end();
+}
+async function handleOAuth(req, res, action) {
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (action === 'oauth-providers') {
+    if (req.method !== 'GET') return res.status(405).json({ error: 'method_not_allowed' });
+    try { return res.status(200).json({ providers: await oauthProviders() }); }
+    catch (_) { return res.status(503).json({ error: 'provider_unavailable' }); }
+  }
+  if (action === 'oauth-start') {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
+    const origin = oauthOrigin(req);
+    // Browser POSTs must originate from exactly this origin.
+    if (!origin || req.headers.origin !== origin || req.headers['sec-fetch-site'] === 'cross-site')
+      return res.status(403).json({ error: 'forbidden' });
+    const b = body(req);
+    if (!OAUTH_PROVIDERS.includes(b.provider)) return res.status(400).json({ error: 'invalid_provider' });
+    try {
+      if (!(await oauthProviders()).includes(b.provider)) return res.status(503).json({ error: 'provider_disabled' });
+      const verifier = randomBytes(32).toString('base64url');
+      const challenge = createHash('sha256').update(verifier).digest('base64url');
+      const pending = { verifier, next: safeNext(b.next), page: b.page === 'signup' ? 'signup.html' : 'login.html' };
+      const target = new URL(sbCfg().url + '/auth/v1/authorize');
+      target.searchParams.set('provider', b.provider);
+      target.searchParams.set('redirect_to', origin + '/api/scores?action=oauth-callback');
+      target.searchParams.set('code_challenge', challenge);
+      target.searchParams.set('code_challenge_method', 's256');
+      if (b.provider === 'azure') target.searchParams.set('scopes', 'email');
+      res.setHeader('Set-Cookie', cookie(req, OAUTH_COOKIE, JSON.stringify(pending), 600));
+      return res.status(200).json({ url: target.toString() });
+    } catch (_) { return res.status(503).json({ error: 'provider_unavailable' }); }
+  }
+
+  if (req.method !== 'GET') return res.status(405).json({ error: 'method_not_allowed' });
+  let pending = {};
+  try { pending = JSON.parse(parseCookies(req)[OAUTH_COOKIE] || '{}'); } catch (_) {}
+  if (!pending || typeof pending !== 'object') pending = {};
+  const page = pending.page === 'signup.html' ? 'signup.html' : 'login.html';
+  const next = safeNext(pending.next);
+  const clear = cookie(req, OAUTH_COOKIE, '', 0);
+  res.setHeader('Set-Cookie', clear);
+  const q = req.query || {};
+  if (q.error || !/^[A-Za-z0-9_-]{43}$/.test(pending.verifier || '') || typeof q.code !== 'string' || !q.code || q.code.length > 1024)
+    return oauthRedirect(res, page, q.error === 'access_denied' ? 'cancelled' : 'restart', next);
+  try {
+    const result = await gotrue('/token?grant_type=pkce', { body: { auth_code: q.code, code_verifier: pending.verifier } });
+    const session = result.data;
+    if (!result.ok || !session.access_token || !session.refresh_token || !session.user || !session.user.id)
+      return oauthRedirect(res, page, 'restart', next);
+    // Do not subscribe OAuth users to email marketing. Existing preferences are untouched.
+    setSession(req, res, session, [clear]);
+    res.setHeader('Location', '/' + next);
+    return res.status(303).end();
+  } catch (_) { return oauthRedirect(res, page, 'unavailable', next); }
 }
 
 /* ---------- Brevo: save every new member as a contact ----------
@@ -206,6 +289,9 @@ async function handleAuth(req, res, action) {
   res.setHeader('Cache-Control', 'no-store');
 
   if (!sbCfg()) return res.status(500).json({ error: 'not_configured' });
+
+  if (action === 'oauth-providers' || action === 'oauth-start' || action === 'oauth-callback')
+    return handleOAuth(req, res, action);
 
   if (action === 'me') {
     if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
@@ -428,3 +514,4 @@ async function handleAuth(req, res, action) {
 }
 
 module.exports = { handleAuth };
+

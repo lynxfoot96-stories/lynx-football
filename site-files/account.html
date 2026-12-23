@@ -138,7 +138,7 @@ html[data-theme="light"] .fs-hd #themeToggle .ti-moon { display: none !important
           <button class="btn2" type="submit" id="profileGo">Save changes</button>
           <p class="notice" id="profileNote" role="status" aria-live="polite" hidden></p>
         </form>
-        <h3>Change password</h3>
+        <h3>Change password</h3><p class="sub">If you signed in with Google or Microsoft and do not have a password, use the password reset option on the <a href="login.html" style="text-decoration:underline">login page</a> to set one.</p>
         <form class="acct-form" id="pwForm">
           <div class="field"><label for="curPw">Current password</label><div class="pw-wrap"><input id="curPw" type="password" required autocomplete="current-password"><button class="show-pw" type="button" data-toggle-password>Show</button></div></div>
           <div class="field"><label for="newPw">New password</label><div class="pw-wrap"><input id="newPw" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"><button class="show-pw" type="button" data-toggle-password>Show</button></div></div>
@@ -295,3 +295,4 @@ fetch('/api/scores?action=me',{credentials:'same-origin',cache:'no-store'}).then
  }).catch(function(){note('prefNote','Cannot verify your email subscriptions right now.','err');});}).catch(function(){note('sessionNote','Cannot verify your session right now. Reconnect and reload this page.','err');$('sideName').textContent='Connection unavailable';});
 })();
 </script></body></html>
+
