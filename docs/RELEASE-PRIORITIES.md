@@ -10,7 +10,9 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [x] Implement gated in-app deletion and a public deletion resource with an email-request fallback; mocked cross-origin, recent-authentication, identity and failure tests pass.
 - [ ] Verify actual database/storage and email data inventory, test a disposable account end-to-end, and enable the deletion gate only after verification (see ACCOUNT-DELETION-SETUP.md).
 - [x] Prepare source-based privacy policy revision for accounts, synced favorites, social login and email processing; replace misleading nonfunctional cookie switches.
-- [ ] Confirm retention, controller details, provider settings, actual analytics and applicable consent; approve final policy. Confirm temporary public support inbox football96editz0@gmail.com works.
+- [ ] Confirm retention, controller details, provider settings, actual analytics and applicable consent; approve final policy.
+- [x] Owner confirmed that football96editz0@gmail.com receives email for Football Stories support and privacy requests.
+- [ ] Verify the signed-out deletion request link and reply workflow before launch.
 - [ ] Review Supabase RLS, environment/key scopes, endpoint protections, signup abuse/rate limits and secure backups. Verify football data and media rights and relevant privacy/store requirements before public launch.
 
 ## P1 — Performance and functional validation (next)
