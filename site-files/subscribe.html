@@ -266,6 +266,11 @@
   .sub-status{ min-height:20px; margin:12px 0 0; font-size:13px; color:#e5484d; }
 
   .sub-view[hidden]{ display:none; }
+  .sub-confirm h2{ font-size:32px; text-transform:uppercase; margin-bottom:12px; }
+  .sub-confirm .sub-description{ color:var(--muted); line-height:1.55; margin:0 0 24px; overflow-wrap:anywhere; }
+  .sub-code{ letter-spacing:.18em; font-weight:700; font-variant-numeric:tabular-nums; }
+  .sub-back{ display:block; margin:12px auto 0; background:none; border:0; color:var(--purple-bright); font:inherit; font-size:14px; cursor:pointer; padding:8px; text-decoration:underline; }
+  .sub-back:disabled{ opacity:.5; cursor:default; }
   .sub-done{ text-align:center; padding:30px 0; }
   .sub-tick{
     width:64px; height:64px; margin:0 auto 18px; display:grid; place-items:center;
@@ -372,7 +377,7 @@
 
           <div class="sub-personal" data-personal hidden>
             <label class="sub-check">
-              <input type="checkbox" name="alerts" checked>
+              <input type="checkbox" name="alerts">
               <span data-personal-text></span>
             </label>
           </div>
@@ -389,10 +394,21 @@
         </form>
       </div>
 
+      <div class="sub-view sub-confirm" data-view="confirm" hidden>
+        <h2 class="display" data-confirm-title tabindex="-1">Check your inbox</h2>
+        <p class="sub-description">Enter the 8-digit code sent to <strong data-confirm-email></strong>. It expires in 15 minutes. Check spam or promotions if needed.</p>
+        <form data-confirm-form novalidate>
+          <label class="sub-label" for="sub-code">Confirmation code</label>
+          <input id="sub-code" class="sub-input sub-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="00000000" required>
+          <button type="submit" class="sub-submit"><span data-label>Confirm subscription</span><span class="sub-spinner" aria-hidden="true"></span></button>
+          <p class="sub-status" data-confirm-status role="status" aria-live="polite"></p>
+          <button type="button" class="sub-back" data-start-over>Change email or request a new code</button>
+        </form>
+      </div>
       <div class="sub-view sub-done" data-view="done" hidden>
         <div class="sub-tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg></div>
         <h2 class="display" data-done-title tabindex="-1">You're in</h2>
-        <p>Check your inbox for a welcome email. If you don't see it, look in spam or promotions.</p>
+        <p>Your email is verified and your newsletter preferences have been saved. You can unsubscribe whenever you like.</p>
         <a href="index.html" class="sub-submit" style="text-decoration:none;display:inline-flex;">Back to the site</a>
       </div>
     </div>
@@ -479,7 +495,6 @@
   'use strict';
 
   var ENDPOINT = '/api/scores?action=subscribe';
-  var FAV_KEY = 'fs96_user_favorites';
   var LEAGUES = [
     { id: 'premier-league', label: 'Premier League' },
     { id: 'la-liga', label: 'La Liga' },
@@ -491,11 +506,13 @@
 
   function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); }
 
+  function selection() {
+    var api = window.FS96Favorites;
+    return api && typeof api.newsletterSelection === 'function' ? api.newsletterSelection() : null;
+  }
   function readFavs() {
-    try {
-      var a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
-      return Array.isArray(a) ? a.filter(function (f) { return f && f.type && f.name; }) : [];
-    } catch (e) { return []; }
+    var current = selection();
+    return current && Array.isArray(current.favorites) ? current.favorites.filter(function (f) { return f && f.type && f.name; }) : [];
   }
   function namesOf(favs, type) {
     return favs.filter(function (f) { return f.type === type; }).map(function (f) { return String(f.name); });
@@ -512,83 +529,127 @@
     lab.appendChild(inp); lab.appendChild(sp); wrap.appendChild(lab);
   });
 
+  var lastScope = null;
+  var manuallyChosen = Object.create(null);
+  wrap.addEventListener('change', function(e) {
+    if(e.target && e.target.name === 'league') manuallyChosen[e.target.value] = true;
+  });
   function personalise() {
+    var current = selection();
     var favs = readFavs();
     var clubs = namesOf(favs, 'club');
+    var players = namesOf(favs, 'player');
     var favLeagueIds = namesOf(favs, 'league').map(slug);
-
-    Array.prototype.forEach.call(form.querySelectorAll('input[name="league"]'), function (i) {
-      if (favLeagueIds.indexOf(i.value) !== -1) i.checked = true;
-    });
-
     var box = document.querySelector('[data-personal]');
     var txt = document.querySelector('[data-personal-text]');
+    var alertInput = box.querySelector('input');
+    // Keep explicit league choices; automatic choices only come from the confirmed scope.
+    Array.prototype.forEach.call(form.querySelectorAll('input[name="league"]'), function (i) {
+      if (!manuallyChosen[i.value]) i.checked = favLeagueIds.indexOf(i.value) !== -1;
+    });
     txt.textContent = '';
-    if (!clubs.length) { box.hidden = true; return; }
-
-    var shown = clubs.slice(0, 3), extra = clubs.length - shown.length;
-    txt.appendChild(document.createTextNode('We noticed you favorite '));
+    if (!current) { box.hidden = true; return; }
+    if (lastScope !== current.scope) { alertInput.checked = false; lastScope = current.scope; }
+    var names = clubs.concat(players);
+    if (!names.length) { box.hidden = true; alertInput.checked = false; return; }
+    var shown = names.slice(0, 3), extra = names.length - shown.length;
+    txt.appendChild(document.createTextNode('You follow '));
     var strong = document.createElement('strong');
     strong.textContent = shown.join(', ') + (extra > 0 ? ' +' + extra + ' more' : '');
     txt.appendChild(strong);
-    txt.appendChild(document.createTextNode('. Would you like custom matchday alerts included in your weekly digest?'));
+    txt.appendChild(document.createTextNode('. Include personalized updates about your favorites in the newsletter?'));
     box.hidden = false;
-    box.querySelector('input').checked = true;
   }
+  document.addEventListener('fs96:favorites-ready', personalise);
+  document.addEventListener('fs96:favorites-changed', personalise);
   personalise();
 
-  function setStatus(msg) { document.querySelector('[data-status]').textContent = msg; }
-  function setBusy(b) {
+  var confirmForm = document.querySelector('[data-confirm-form]');
+  var challenge = '';
+  var views = document.querySelectorAll('[data-view]');
+  function showView(name) {
+    Array.prototype.forEach.call(views, function (view) { view.hidden = view.dataset.view !== name; });
+  }
+  function status(form, msg) { form.querySelector('[role="status"]').textContent = msg; }
+  function setBusy(target, b, label) {
     busy = b;
-    var btn = form.querySelector('.sub-submit');
+    var btn = target.querySelector('.sub-submit');
     btn.disabled = b;
-    btn.querySelector('[data-label]').textContent = b ? 'Subscribing…' : 'Subscribe';
+    btn.querySelector('[data-label]').textContent = label;
+    document.querySelector('[data-start-over]').disabled = b;
+  }
+  async function request(payload) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 40000);
+    try {
+      var r = await fetch(ENDPOINT, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload), signal: ctrl.signal
+      });
+      var d = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(d.error || 'failed');
+      return d;
+    } finally { clearTimeout(timer); }
+  }
+  function errorMessage(err) {
+    if (err.name === 'AbortError') return 'The request timed out. Please check your connection and try again.';
+    return {
+      invalid_email: 'Please enter a valid email address.',
+      consent_required: 'Please agree to receive the newsletter.',
+      invalid_code: 'That code is incorrect, expired, or used. Try again or request a new code.',
+      rate_limited: 'Too many requests. Please wait a few minutes before trying again.',
+      email_delivery_failed: 'We could not send the confirmation email. Please try again later.',
+      confirmation_failed: 'Your code was verified, but your subscription was not saved. Please request a new code.',
+      not_configured: 'Newsletter confirmation is temporarily unavailable. Please try again later.'
+    }[err.message] || 'Something went wrong. Please try again in a moment.';
   }
 
-  form.addEventListener('submit', function (e) {
+  form.addEventListener('submit', async function (e) {
     e.preventDefault();
     if (busy) return;
+    if (!form.reportValidity()) return;
     var fd = new FormData(form);
     var favs = readFavs();
     var alertsBox = form.querySelector('input[name="alerts"]');
-    var alerts = !!(alertsBox && !alertsBox.closest('[data-personal]').hidden && alertsBox.checked);
-
+    var alerts = !!(favs.length && alertsBox && !alertsBox.closest('[data-personal]').hidden && alertsBox.checked);
     var payload = {
+      step: 'request',
       email: String(fd.get('email') || '').trim(),
       leagues: fd.getAll('league'),
       clubs: alerts ? namesOf(favs, 'club') : [],
       players: alerts ? namesOf(favs, 'player') : [],
-      alerts: alerts,
-      consent: !!fd.get('consent'),
-      company: String(fd.get('company') || ''), // honeypot
-      source: location.pathname
+      alerts: alerts, consent: !!fd.get('consent'), company: String(fd.get('company') || '')
     };
+    status(form, ''); setBusy(form, true, 'Sending code…');
+    try {
+      var d = await request(payload);
+      if (!d.confirmationRequired || !/^[a-f0-9]{48}$/.test(d.challenge || '')) throw new Error('failed');
+      challenge = d.challenge;
+      document.querySelector('[data-confirm-email]').textContent = payload.email;
+      confirmForm.reset(); status(confirmForm, '');
+      showView('confirm'); document.querySelector('[data-confirm-title]').focus();
+    } catch (err) { status(form, errorMessage(err)); }
+    finally { setBusy(form, false, 'Subscribe'); }
+  });
 
-    setStatus(''); setBusy(true);
-    var ctrl = new AbortController();
-    var timer = setTimeout(function () { ctrl.abort(); }, 12000);
-
-    fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: ctrl.signal
-    })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
-      .then(function (res) {
-        if (!res.ok) throw new Error((res.d && res.d.error) || 'failed');
-        document.querySelector('[data-view="form"]').hidden = true;
-        document.querySelector('[data-view="done"]').hidden = false;
-        form.reset();
-        document.querySelector('[data-done-title]').focus();
-      })
-      .catch(function (err) {
-        var m = 'Something went wrong. Please try again in a moment.';
-        if (err.name === 'AbortError') m = 'The request timed out. Please check your connection and try again.';
-        else if (err.message === 'invalid_email') m = 'Please enter a valid email address.';
-        setStatus(m);
-      })
-      .then(function () { clearTimeout(timer); setBusy(false); });
+  confirmForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    if (busy || !challenge) return;
+    var code = String(new FormData(confirmForm).get('code') || '').trim();
+    if (!/^\d{8}$/.test(code)) { status(confirmForm, 'Enter the 8-digit confirmation code.'); return; }
+    status(confirmForm, ''); setBusy(confirmForm, true, 'Confirming…');
+    try {
+      var d = await request({step:'confirm', challenge:challenge, code:code});
+      if (!d.confirmed) throw new Error('failed');
+      challenge = ''; confirmForm.reset(); form.reset();
+      showView('done'); document.querySelector('[data-done-title]').focus();
+    } catch(err) { status(confirmForm, errorMessage(err)); }
+    finally { setBusy(confirmForm, false, 'Confirm subscription'); }
+  });
+  document.querySelector('[data-start-over]').addEventListener('click', function() {
+    if (busy) return;
+    challenge = ''; confirmForm.reset(); status(form, '');
+    showView('form'); document.querySelector('#sub-email').focus();
   });
 })();
 </script>

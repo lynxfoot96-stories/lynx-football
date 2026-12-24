@@ -33,6 +33,7 @@
   styleTag.id = 'fs96-fav-css';
   var CSS2 = "\n/* ---------- v2: heart in the club header strip, player hero, and the Following nav link ---------- */\n.club-strip-inner > .fs-fav { position: static; margin-left: auto; flex: none; width: 40px; height: 40px; background: var(--panel, #121116); color: var(--white, #F4F3F6); border-color: var(--line, rgba(255,255,255,.2)); }\n.club-strip-inner > .fs-fav[aria-pressed=\"true\"] { color: var(--orange, #FF7A1A); border-color: rgba(255, 122, 26, .7); }\n.pl-hero > .fs-fav { top: 14px; right: 0; width: 40px; height: 40px; background: var(--panel, #121116); color: var(--white, #F4F3F6); border-color: var(--line, rgba(255,255,255,.2)); }\n.pl-hero > .fs-fav[aria-pressed=\"true\"] { color: var(--orange, #FF7A1A); border-color: rgba(255, 122, 26, .7); }\n.fs-following-link svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }\n.fs-following-link[aria-current=\"page\"] { border-color: var(--purple-bright, #A868FF); }\n.fs-following-count { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; display: inline-grid; place-items: center; border-radius: 9px; background: var(--orange, #FF7A1A); color: #fff; font: 700 11px/1 Inter, sans-serif; }\n.fs-following-count[hidden] { display: none; }\n";
   styleTag.textContent = CSS + CSS2;
+  styleTag.textContent += '\n.fs-favbar__badge > img { width:100%; height:100%; object-fit:contain; padding:3px; box-sizing:border-box; }';
   document.head.appendChild(styleTag);
 
   /* ---------- storage ---------- */
@@ -54,6 +55,14 @@
   }
   // Server is authoritative unless this account has unsent local edits.
   var syncReady=false,syncTimer=null,activeEmail='',busy=false,sending=false,checking=false;
+  // Newsletter personalization may use favorites only after the current scope
+  // has been confirmed. Never fall back to another account's legacy cache.
+  var scopeReady=false;
+  function setScopeReady(value){
+    if(scopeReady===value)return;
+    scopeReady=value;
+    document.dispatchEvent(new CustomEvent('fs96:favorites-ready'));
+  }
   function pendingKey(){return storageKey+'_pending';}
   function pending(){try{return localStorage.getItem(pendingKey());}catch(e){return null;}}
   function markPending(){try{localStorage.setItem(pendingKey(),Date.now()+':'+Math.random());}catch(e){}}
@@ -76,13 +85,13 @@
   }
   function syncFavorites(){
     if(checking||sending)return;
-    checking=true;var g=++generation;
+    checking=true;setScopeReady(false);var g=++generation;
     fetch('/api/scores?action=me',{credentials:'same-origin',cache:'no-store'})
       .then(function(r){if(!r.ok)throw Error('session');return r.json();})
       .then(function(info){
         if(g!==generation)return;
         var email=info.user&&info.user.email?String(info.user.email).toLowerCase():'';
-        if(!email){syncReady=false;activeEmail='';if(storageKey!==KEY)setScope(KEY);return;}
+        if(!email){syncReady=false;activeEmail='';if(storageKey!==KEY)setScope(KEY);setScopeReady(true);return;}
         syncReady=false;activeEmail=email;
         var scope='fs96_favs_account_'+encodeURIComponent(email);
         if(storageKey!==scope)setScope(scope);
@@ -95,15 +104,19 @@
             write((Array.isArray(data.favorites)?data.favorites:[]).filter(function(x){return x&&TYPES[x.type]&&x.id!=null;}).slice(-MAX));
             busy=false;
           }
-          syncReady=true;sendFavorites();
+          syncReady=true;setScopeReady(true);sendFavorites();
         });
-      }).catch(function(){syncReady=false;}).finally(function(){checking=false;});
+      }).catch(function(){if(g===generation){syncReady=false;setScopeReady(false);}}).finally(function(){checking=false;});
   }
   document.addEventListener(EVT,function(){
     if(busy||storageKey===KEY)return;
     markPending();clearTimeout(syncTimer);syncTimer=setTimeout(sendFavorites,600);
   });
   window.addEventListener('online',syncFavorites);
+  document.addEventListener('fs96:account-deleted',function(){
+    // Discard the active account's in-memory list and ignore outstanding reads.
+    generation++;syncReady=false;activeEmail='';setScopeReady(false);setScope(KEY);setScopeReady(true);
+  });
 
   function idx(type, id) {
     var l = read();
@@ -111,8 +124,86 @@
     return -1;
   }
 
+  /* Use the same football-data club IDs and crests as the club pages.
+     Existing accounts may have been saved before the crest was available.
+     Recover those from the shared directory, never one club request per favorite. */
+  var directoryPromise = null, directoryIndex = null;
+  function safeBadge(src) {
+    src = String(src || '').trim();
+    return /^(https?:)?\/\/[^\s]+$/i.test(src) || /^(?:\.\/)?[\w][\w./-]*$/.test(src) ? src : '';
+  }
+  function indexDirectory(list) {
+    var index = Object.create(null);
+    (Array.isArray(list) ? list : []).forEach(function (club) {
+      if (club && club.i != null && safeBadge(club.c)) index[String(club.i)] = safeBadge(club.c);
+    });
+    directoryIndex = index;
+    return index;
+  }
+  function cachedDirectory() {
+    if (directoryIndex) return directoryIndex;
+    try {
+      var c = JSON.parse(sessionStorage.getItem('fs-club-dir-v1') || 'null');
+      if (c && Array.isArray(c.d) && Date.now() - c.t < 864e5) return indexDirectory(c.d);
+    } catch (e) {}
+    return null;
+  }
+  function loadDirectory() {
+    if (directoryPromise) return directoryPromise;
+    if (cachedDirectory()) return Promise.resolve(directoryIndex);
+    directoryPromise = fetch('/api/player?clubs=1').then(function (r) {
+      if (!r.ok) throw Error('club directory');
+      return r.json();
+    }).then(function (j) {
+      var list = j && j.ok && Array.isArray(j.clubs) ? j.clubs : [];
+      if (list.length) try { sessionStorage.setItem('fs-club-dir-v1', JSON.stringify({ t: Date.now(), d: list })); } catch (e) {}
+      return indexDirectory(list);
+    }).catch(function () { return indexDirectory([]); });
+    return directoryPromise;
+  }
+  function clubBadge(item, card) {
+    if (!item || item.type !== 'club') return '';
+    var id = String(item.id), dynamic = window.FS_DYNAMIC_CLUB, META = window.FSClubMeta;
+    if (dynamic && String(dynamic.id) === id && safeBadge(dynamic.crest)) return safeBadge(dynamic.crest);
+    // The title crest may have been painted after the heart was first attached.
+    var img = card && card.querySelector('.club-strip-badge img, .club-title-badge img');
+    if (img && safeBadge(img.getAttribute('src'))) return safeBadge(img.getAttribute('src'));
+    if (META && META.crest && safeBadge(META.crest(id))) return safeBadge(META.crest(id));
+    var index = cachedDirectory();
+    if (index && index[id]) return index[id];
+    try {
+      var c = JSON.parse(localStorage.getItem('fs-club-crests-v1') || 'null');
+      if (c && c.crests && Date.now() - c.t < 7 * 864e5) return safeBadge(c.crests[id]);
+    } catch (e) {}
+    return '';
+  }
+  function renderBadge(media, item, fallback) {
+    var tried = Object.create(null);
+    function showFallback() { media.textContent = fallback || ''; }
+    function attempt(src) {
+      src = safeBadge(src);
+      if (!src || tried[src]) return false;
+      tried[src] = true;
+      var img = document.createElement('img');
+      img.alt = ''; img.loading = 'lazy';
+      img.onerror = function () { showFallback(); recover(); };
+      media.textContent = ''; media.appendChild(img); img.src = src;
+      return true;
+    }
+    function recover() {
+      if (item.type !== 'club') return;
+      if (attempt(clubBadge(item))) return;
+      loadDirectory().then(function (index) {
+        if (media.isConnected) attempt(index[String(item.id)]);
+      });
+    }
+    showFallback();
+    if (!attempt(item.badge || clubBadge(item))) recover();
+  }
+
   var api = {
     all: function (type) { return read().filter(function (f) { return !type || f.type === type; }); },
+    newsletterSelection: function () { return scopeReady ? {scope:storageKey, favorites:read().slice()} : null; },
     has: function (type, id) { return idx(type, id) !== -1; },
     toggle: function (item) {
       if (!item || !TYPES[item.type] || item.id == null || item.id === '') return false;
@@ -120,7 +211,7 @@
       if (i !== -1) { l.splice(i, 1); write(l); return false; }
       l.push({
         id: String(item.id), type: item.type, name: String(item.name || item.id).slice(0, 80),
-        badge: item.badge || '', url: item.url || '', ts: Date.now()
+        badge: clubBadge(item) || safeBadge(item.badge), url: item.url || '', ts: Date.now()
       });
       if (l.length > MAX) l = l.slice(-MAX);
       write(l);
@@ -132,6 +223,7 @@
     }
   };
   window.FS96Favorites = api;
+  api.renderBadge = renderBadge;
 
   window.addEventListener('storage', function (e) { // keep tabs in sync
     if (e.key === storageKey) { cache = null; busy=true; document.dispatchEvent(new CustomEvent(EVT, { detail: { favorites: read().slice() } })); busy=false; }
@@ -139,13 +231,15 @@
 
   /* ---------- heart buttons ---------- */
   function itemFrom(card) {
-    return {
+    var item = {
       id: card.getAttribute('data-fav-id'),
       type: card.getAttribute('data-fav-type'),
       name: card.getAttribute('data-fav-name') || card.getAttribute('data-fav-id'),
       badge: card.getAttribute('data-fav-badge') || '',
       url: card.getAttribute('data-fav-url') || ''
     };
+    item.badge = clubBadge(item, card) || item.badge;
+    return item;
   }
   function paint(btn) {
     var item = itemFrom(btn._card), on = api.has(item.type, item.id);
@@ -216,7 +310,9 @@
         if (!name || /^loading/i.test(name)) return; // title not rendered yet; the observer will call us again
         id = qid; badge = META && META.crest ? (META.crest(qid) || '') : '';
       } else return;
-      api.decorate(row, { id: id, type: 'club', name: name, badge: badge || '', url: location.pathname.split('/').pop() + location.search });
+      var item = { id: id, type: 'club', name: name, badge: badge || '', url: location.pathname.split('/').pop() + location.search };
+      item.badge = clubBadge(item, row) || item.badge;
+      api.decorate(row, item);
     });
   }
 
@@ -343,9 +439,9 @@
     root.className = 'fs-favbar__item';
     if (f.url) root.href = f.url;
 
-    var badge;
-    if (f.badge) { badge = document.createElement('img'); badge.src = f.badge; badge.alt = ''; badge.loading = 'lazy'; badge.className = 'fs-favbar__badge'; badge.onerror = function () { badge.style.display = 'none'; }; }
-    else { badge = document.createElement('span'); badge.className = 'fs-favbar__badge fs-favbar__badge--ph'; badge.textContent = f.name.slice(0, 2); }
+    var badge = document.createElement('span');
+    badge.className = 'fs-favbar__badge fs-favbar__badge--ph';
+    renderBadge(badge, f, f.name.slice(0, 2));
 
     var text = document.createElement('span'); text.className = 'fs-favbar__text';
     var n = document.createElement('span'); n.className = 'fs-favbar__name'; n.textContent = f.name;

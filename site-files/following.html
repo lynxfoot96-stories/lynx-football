@@ -213,7 +213,6 @@ a.fl-card:hover{ transform:translateY(-2px); border-color:var(--purple-bright); 
   var filter = 'all';
   var SECTIONS = [['club', 'Clubs'], ['player', 'Players'], ['league', 'Leagues']];
 
-  function safeSrc(u) { return /^(https?:)?\/\//i.test(u) || /^[\w\/.\-]+$/.test(u) ? u : ''; }
   function initials(n) { var w = String(n || '').trim().split(/\s+/); return ((w[0] || '')[0] || '') + ((w[1] || '')[0] || ''); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
@@ -222,12 +221,8 @@ a.fl-card:hover{ transform:translateY(-2px); border-color:var(--purple-bright); 
     if (f.url) c.href = f.url;
     c.setAttribute('data-fav-id', f.id); c.setAttribute('data-fav-type', f.type);
     c.setAttribute('data-fav-name', f.name); c.setAttribute('data-fav-badge', f.badge || ''); c.setAttribute('data-fav-url', f.url || '');
-    var media = el('span', 'fl-media'), src = f.badge ? safeSrc(f.badge) : '';
-    if (src) {
-      var img = el('img'); img.src = src; img.alt = ''; img.loading = 'lazy';
-      img.onerror = function () { img.remove(); media.textContent = initials(f.name); };
-      media.appendChild(img);
-    } else media.textContent = initials(f.name);
+    var media = el('span', 'fl-media');
+    F.renderBadge(media, f, initials(f.name));
     var text = el('span', 'fl-text');
     text.appendChild(el('span', 'fl-name', f.name));
     text.appendChild(el('span', 'fl-meta', f.type.charAt(0).toUpperCase() + f.type.slice(1)));

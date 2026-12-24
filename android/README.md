@@ -52,7 +52,9 @@ This file must identify the **actual** Android application ID and the **real** c
 - Play Console developer-account owner must be 18 or older. A parent or other eligible adult must own the account for an under-18 publisher.
 - The account owner handles the one-time Play Console registration fee and all required identity checks.
 - Use internal testing first, then follow the testing requirements applicable to the account. New personal accounts created after 13 November 2023 generally need a closed test with at least 12 testers continuously opted in for 14 days before applying for production access.
-- Complete the store listing, privacy policy, Data safety disclosures, target SDK policy requirements, content declarations, and login-access instructions if login is required.
+- Complete the store listing, privacy policy, Data safety disclosures, content declarations, and login-access instructions if login is required.
+- As of December 24, 2026, Google Play requires new standard Android phone apps and updates to target Android 16 (API 36) or higher. Check the generated project’s target SDK before building and reverify the requirement in Play Console at submission.
+- Use the stable production account-deletion URL (`https://site-files-100.vercel.app/delete-account.html` if the origin remains unchanged) after deploying and verifying the public and in-app paths. The disposable preview test passed in Supabase and Brevo; production activation, final policy and the request-handling workflow still need verification.
 - Validate Home, Matches, Videos, News, back navigation, online/offline behavior, icon and launch mode on a physical device.
 - Upload only an AAB built and signed with the genuine release configuration.
 
@@ -66,3 +68,5 @@ Official references:
 - https://developers.google.com/codelabs/pwa-in-play
 - https://support.google.com/googleplay/android-developer/answer/6112435
 - https://support.google.com/googleplay/android-developer/answer/14151465
+- https://support.google.com/googleplay/android-developer/answer/11926878?hl=en
+- https://support.google.com/googleplay/android-developer/answer/13327111?hl=en

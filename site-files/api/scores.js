@@ -18,7 +18,7 @@ const { handleClubScoreArchive } = require('./_lib/club-score-archive');
 const { handleWeeklyClubResults } = require('./_lib/weekly-club-results');
 const { handleSubscribe } = require('./_lib/subscribe'); // newsletter signup (POST ?action=subscribe)
 const { handleAuth } = require('./_lib/auth');           // accounts: sign up / log in / log out / me / password reset
-const AUTH_ACTIONS = new Set(['signup', 'login', 'logout', 'me', 'reset', 'newpassword', 'updateprofile', 'changepassword', 'setmarketing', 'setavatar', 'getfavorites', 'setfavorites', 'setclubresults', 'getemailpreferences', 'previewclubresults']);
+const AUTH_ACTIONS = new Set(['oauth-providers', 'oauth-start', 'oauth-callback', 'deletion-status', 'deleteaccount', 'signup', 'login', 'logout', 'me', 'reset', 'recover-code', 'newpassword', 'updateprofile', 'changepassword', 'setmarketing', 'setavatar', 'getfavorites', 'setfavorites', 'setclubresults', 'getemailpreferences', 'previewclubresults']);
 
 const API_BASE = 'https://v3.football.api-sports.io';
 
@@ -193,3 +193,4 @@ module.exports = async function handler(req, res) {
     return res.status(502).json({ ok: false, error: 'Upstream error' });
   }
 };
+

@@ -270,7 +270,7 @@
     } else el.textContent = ini(user.name);
   }
 
-  var state = { wrap: null, menu: null, login: null };
+  var state = { wrap: null, menu: null, login: null }, accountDeleted = false;
 
   function close() {
     if (!state.menu) return;
@@ -324,6 +324,7 @@
   }
 
   function render(user) {
+    if (accountDeleted) return;
     var login = document.querySelector('.fs-hd__login');
     if (!login) return;
     state.login = login;
@@ -345,14 +346,20 @@
     if (state.login) state.login.style.removeProperty('display');
   }
 
+  document.addEventListener('fs96:account-deleted', function () {
+    accountDeleted = true;
+    try { localStorage.removeItem(HINT); } catch (e) {}
+    unrender();
+  });
   function init() {
+    if (accountDeleted) return;
     var hint = null;
     try { hint = JSON.parse(localStorage.getItem(HINT) || 'null'); } catch (e) {}
     if (hint && hint.email) render(hint); // instant, no flicker; confirmed below
     fetch('/api/scores?action=me', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { if(r.status===401)return {user:null};if(!r.ok)throw Error('Session unavailable');return r.json(); })
       .then(function (j) {
-        if(!j||!Object.prototype.hasOwnProperty.call(j,'user'))return;
+        if(accountDeleted||!j||!Object.prototype.hasOwnProperty.call(j,'user'))return;
         if (j.user) {
           try { localStorage.setItem(HINT, JSON.stringify({ name: j.user.name, email: j.user.email, avatar: j.user.avatar || '', color: j.user.color || '' })); } catch (e) {}
           render(j.user);
@@ -393,7 +400,7 @@
       `;document.head.appendChild(style);
     }
     banner=document.createElement('aside');banner.className='fs-update';banner.setAttribute('aria-label','Application update');
-    banner.innerHTML='<div class="fs-update-head"><span class="fs-update-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></span><div role="status"><strong>Update available</strong><p>A new version of Lynx Football is ready.</p></div></div><div class="fs-update-actions"><button type="button" data-later>Later</button><button type="button" data-update>Update now</button></div>';
+    banner.innerHTML='<div class="fs-update-head"><span class="fs-update-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></span><div role="status"><strong>Update available</strong><p>A new version of Football Stories is ready.</p></div></div><div class="fs-update-actions"><button type="button" data-later>Later</button><button type="button" data-update>Update now</button></div>';
     document.body.appendChild(banner);
     banner.querySelector('[data-later]').onclick=function(){dismissed=version;try{sessionStorage.setItem(dismissKey,version);}catch(e){}banner.remove();banner=null;};
     banner.querySelector('[data-update]').onclick=function(){
@@ -407,9 +414,21 @@
         location.reload();
       }
       if('serviceWorker' in navigator){
-        var timer=setTimeout(reloadUpdated,4000),finished=false;
-        function finish(){if(finished)return;finished=true;clearTimeout(timer);reloadUpdated();}
-        navigator.serviceWorker.getRegistration().then(function(reg){return reg?reg.update():null;}).then(finish,finish);
+        // A deployment may change sw.js or only the site files. If a new worker
+        // is installing, allow it to take control before reloading. The bounded
+        // timeout still permits network-first reloads if activation is delayed.
+        var sw=navigator.serviceWorker,timer,finished=false;
+        function finish(){
+          if(finished)return;finished=true;clearTimeout(timer);
+          sw.removeEventListener('controllerchange',finish);reloadUpdated();
+        }
+        sw.addEventListener('controllerchange',finish);
+        timer=setTimeout(finish,5000);
+        sw.getRegistration().then(function(reg){
+          return reg?reg.update().then(function(updated){return updated||reg;}):null;
+        }).then(function(reg){
+          if(!reg||(!reg.installing&&!reg.waiting))finish();
+        },finish);
       }else reloadUpdated();
     };
   }
