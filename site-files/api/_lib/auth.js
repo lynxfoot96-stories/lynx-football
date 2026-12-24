@@ -286,11 +286,25 @@ const clubResults = require('./club-results');
 
 
 /* ---------- irreversible account deletion (explicit release gate) ---------- */
+const ACCOUNT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function deletionEnabled() {
+  // Preview may share real provider data. Pin both the auth user and the Brevo address.
+  const env = process.env;
+  if (env.VERCEL_ENV === 'production') {
+    if (env.FS_DELETION_TEST_USER_ID || env.FS_DELETION_TEST_EMAIL) return false;
+  } else if (env.VERCEL_ENV !== 'preview' ||
+             !ACCOUNT_UUID.test(env.FS_DELETION_TEST_USER_ID || '') ||
+             !validEmail(env.FS_DELETION_TEST_EMAIL || '')) return false;
   // Enable only after confirming dedicated Brevo and the complete account-storage inventory.
   return process.env.FS_ACCOUNT_DELETION_ENABLED === 'true' &&
     process.env.FS_BREVO_DEDICATED === 'true' &&
     !!process.env.SUPABASE_SERVICE_ROLE_KEY && !!process.env.BREVO_API_KEY;
+}
+function deletionAllowedFor(user) {
+  const env = process.env;
+  return env.VERCEL_ENV === 'production' ||
+    (env.VERCEL_ENV === 'preview' && user.id === env.FS_DELETION_TEST_USER_ID &&
+     String(user.email || '').trim().toLowerCase() === env.FS_DELETION_TEST_EMAIL.toLowerCase());
 }
 function recentlyAuthenticated(session) {
   // getSession verified this token with Supabase; refresh can change iat, so check amr.
@@ -311,6 +325,7 @@ async function handleDeletion(req, res, action) {
     try {
       var session = await getSession(req,res);
       if (!session) return res.status(200).json({enabled:true,signedIn:false});
+      if (!deletionAllowedFor(session.user)) return res.status(200).json({enabled:false});
       return res.status(200).json({enabled:true,signedIn:true,email:session.user.email||'',recent:recentlyAuthenticated(session)});
     } catch (_) { return res.status(503).json({error:'provider_unreachable'}); }
   }
@@ -326,10 +341,11 @@ async function handleDeletion(req, res, action) {
   try {
     var ss=await getSession(req,res);
     if (!ss || !ss.user) return res.status(401).json({error:'not_logged_in'});
+    if (!deletionAllowedFor(ss.user)) return res.status(403).json({error:'deletion_unavailable'});
     var email=String(ss.user.email||'').trim().toLowerCase();
     // Never use an id or email supplied by the browser as a deletion target.
     if (!validEmail(email) || !ss.user.email_confirmed_at ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ss.user.id))
+        !ACCOUNT_UUID.test(ss.user.id))
       return res.status(403).json({error:'identity_unverified'});
     if (b.email.trim().toLowerCase() !== email)
       return res.status(409).json({error:'account_changed'});

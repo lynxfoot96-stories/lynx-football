@@ -4,6 +4,8 @@ The public deletion resource is /delete-account.html, linked from Account detail
 
 ## Release gate (off by default)
 The API uses the existing /api/scores function. No new football API requests or separate Vercel function are added. Enable **only in Preview** first:
+- Scope settings to the release branch. First create a fresh disposable account using a dedicated test mailbox with no existing Brevo contact. Set FS_DELETION_TEST_USER_ID to its verified Supabase UUID and FS_DELETION_TEST_EMAIL to that exact mailbox. Never use an existing customer or owner account. Redeploy after changing settings.
+- Both identifiers must match the server-verified session in Preview. Missing or unknown VERCEL_ENV disables the feature. Production refuses test settings and stays disabled until the explicit release flags are configured separately.
 - FS_ACCOUNT_DELETION_ENABLED=true
 - FS_BREVO_DEDICATED=true (owner confirmed dedicated Football Stories Brevo workspace)
 - Existing SUPABASE_SERVICE_ROLE_KEY and BREVO_API_KEY must be configured server-side.
@@ -20,9 +22,9 @@ If Brevo fails, the account remains intact; if Supabase fails after Brevo, the e
 5. Check published deletion resource and support inbox accessibility even when signed out. The fallback is a prefilled email subject, not a server-submitted request; the owner must monitor and respond to requests and verify identity without collecting passwords or sign-in codes.
 
 ## Test only with disposable accounts
-- Run node --test tests/*.test.cjs (26 mock tests as of this change).
+- Run node --test tests/*.test.cjs (mock providers only).
 - Preview gate off: deletion status returns enabled:false; direct action is unavailable; email request link is available.
-- Enable gate in Preview after verifying the data inventory. Sign up disposable password and OAuth accounts; add favorites and opt into both email lists.
+- Test one disposable identity at a time after verifying the data inventory. Enable the branch-specific gate only after pinning that identity. For password and OAuth tests, use separate fresh accounts and redeploy between them. For each account, add favorites and opt into both email lists.
 - Check expired session, stale authentication, wrong email, wrong confirmation, and cancel/back; none should delete anything.
 - Complete one deliberate test deletion and confirm both Brevo contact and Supabase user/metadata are gone. Verify the signed-out state, other device session behavior, and no subsequent weekly mail; re-register same email if desired.
 - Test partial failure on mocks or sandbox only; never simulate failures against a real user's contact or account.

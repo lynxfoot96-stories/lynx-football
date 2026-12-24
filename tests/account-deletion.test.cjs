@@ -18,6 +18,7 @@ function setup(responses=[], overrides={}) {
   const ctx={
     require: n=>n==='./club-results'?{}:require(n), module:{exports:{}},
     process:{env:{SUPABASE_URL:base,SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'server-key',BREVO_API_KEY:'email-key',
+      VERCEL_ENV:'preview',FS_DELETION_TEST_USER_ID:uuid,FS_DELETION_TEST_EMAIL:email,
       FS_ACCOUNT_DELETION_ENABLED:'true',FS_BREVO_DEDICATED:'true',...overrides}},
     Buffer,URL,URLSearchParams,AbortSignal,console,
     fetch:async(url,opts)=>{
@@ -122,4 +123,39 @@ test('expired access token followed by refresh does not count as recent authenti
 test('the existing scores function routes both deletion actions',()=>{
   const scores=fs.readFileSync(path.join(__dirname,'../site-files/api/scores.js'),'utf8');
   assert.match(scores,/new Set\(\[[^\n]*'deletion-status'[^\n]*'deleteaccount'/);
+});
+test('preview requires both valid test identifiers and a known deployment environment',async()=>{
+  for(const env of [{VERCEL_ENV:''},{VERCEL_ENV:'development'},{FS_DELETION_TEST_EMAIL:''},
+      {FS_DELETION_TEST_EMAIL:'*'},{FS_DELETION_TEST_USER_ID:''},{FS_DELETION_TEST_USER_ID:'*'},
+      {VERCEL_ENV:'production'}]){
+    const t=setup([],env);
+    assert.deepEqual((await t.run('deletion-status')).body,{enabled:false});
+    assert.equal((await t.run('deleteaccount',post())).status,503);
+    assert.equal(t.calls.length,0);
+  }
+});
+test('preview hides and denies deletion for mismatched identity or changed mailbox',async()=>{
+  for(const env of [{FS_DELETION_TEST_USER_ID:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'},
+                    {FS_DELETION_TEST_EMAIL:'different@example.invalid'}]){
+    const t=setup([[200,account],[200,account]],env);
+    assert.deepEqual((await t.run('deletion-status',{headers:post().headers})).body,{enabled:false});
+    const result=await t.run('deleteaccount',post({...confirmation,...env}));
+    assert.equal(result.status,403);
+    assert.deepEqual(t.calls.map(c=>c.opts.method),['GET','GET']);
+  }
+});
+test('preview checks the refreshed identity again before any removal',async()=>{
+  const changed={...account,email:'changed@example.invalid'};
+  const t=setup([[401,{}],[200,{access_token:jwt(),refresh_token:'new',user:changed}]]);
+  const r=await t.run('deleteaccount',post({...confirmation,email:changed.email},jwt(),{cookie:'fs_at=expired; fs_rt=old'}));
+  assert.equal(r.status,403);
+  assert.equal(t.calls.length,2);
+});
+test('explicit production rollout still requires confirmation and recent authentication',async()=>{
+  const t=setup([[200,account],[200,account],[204,{}],[200,{}]],
+    {VERCEL_ENV:'production',FS_DELETION_TEST_EMAIL:'',FS_DELETION_TEST_USER_ID:''});
+  assert.equal((await t.run('deleteaccount',post({}))).status,400);
+  assert.equal((await t.run('deleteaccount',post(confirmation,jwt({age:720})))).status,403);
+  assert.equal((await t.run('deleteaccount',post())).status,200);
+  assert.equal(t.calls.length,4);
 });
