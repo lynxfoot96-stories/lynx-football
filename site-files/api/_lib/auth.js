@@ -181,8 +181,8 @@ async function handleOAuth(req, res, action) {
   } catch (_) { return oauthRedirect(res, page, 'unavailable', next); }
 }
 
-/* ---------- Brevo: save every new member as a contact ----------
-   Everyone who creates an account is stored in Brevo (so you always have their email).
+/* ---------- Brevo: save verified new password members as contacts ----------
+   A new email/password account is stored in Brevo after email verification.
    Only people who ticked the marketing box are put on the mailing list, so only they
    receive newsletters and promotions. The others are stored as plain contacts with
    SIGNUP_SOURCE = "account-no-marketing" (you can filter on that in Brevo). */
@@ -208,6 +208,35 @@ async function addToBrevo(email, name, marketing) {
     console.error('Brevo error', r.status);
   } catch (e) { console.error('Brevo request failed', e && e.message); }
   return false;
+}
+
+async function signupEmailConfirmationRequired() {
+  try {
+    const settings = await gotrue('/settings', {method:'GET'});
+    return settings.ok && settings.data.mailer_autoconfirm === false;
+  } catch (_) { return false; }
+}
+
+/* Finish the one-time signup contact sync only after proof of email ownership.
+   A successful /signup response without a verified session can also be a fake
+   response for an existing account. It must never write to Brevo. */
+async function completeSignupContact(session) {
+  const u = session && session.user;
+  const m = u && u.user_metadata;
+  if (!session || !session.access_token || !session.refresh_token || !u ||
+      !u.id || !u.email_confirmed_at || !validEmail(String(u.email || '')) ||
+      !m || m.fs_brevo_signup_pending !== true) return;
+  try {
+    // A provider timestamp alone is insufficient if email auto-confirmation is on.
+    if (!(await signupEmailConfirmationRequired())) return;
+    // Consume the signup intent before writing. Ordinary later logins will not
+    // reapply the initial subscription choice after the user unsubscribes.
+    const taken = await gotrue('/user', { method:'PUT', token:session.access_token,
+      body:{data:{fs_brevo_signup_pending:false}} });
+    if (!taken.ok) return;
+    const pub = publicUser(u);
+    await addToBrevo(pub.email.trim().toLowerCase(), pub.name, pub.marketing);
+  } catch (_) { console.error('Verified signup contact sync failed'); }
 }
 
 /* Take a member off the mailing list (they stay in Brevo as a contact). */
@@ -409,7 +438,8 @@ async function handleAuth(req, res, action) {
       if (!validEmail(email)) return res.status(400).json({ error: 'invalid_email' });
       if (pw.length < 8 || pw.length > 72) return res.status(400).json({ error: 'weak_password' });
 
-      var r = await gotrue('/signup', { body: { email: email, password: pw, data: { name: name, marketing: b.marketing === true } } });
+      var confirmEmail = await signupEmailConfirmationRequired();
+      var r = await gotrue('/signup', { body: { email: email, password: pw, data: { name: name, marketing: b.marketing === true, fs_brevo_signup_pending: confirmEmail } } });
       if (!r.ok) {
         var code = String(r.data.error_code || r.data.msg || '');
         if (/already|exists/i.test(code)) return res.status(409).json({ error: 'exists' });
@@ -419,10 +449,8 @@ async function handleAuth(req, res, action) {
         return res.status(502).json({ error: 'provider_error' });
       }
 
-      // Everyone is saved in Brevo; only people who ticked the (unticked-by-default) box join the mailing list.
-      await addToBrevo(email, name, b.marketing === true);
-
-      if (r.data.access_token) { // email confirmation is switched off in Supabase: log in right away
+      if (r.data.access_token && r.data.refresh_token && r.data.user) {
+        // An immediate session may mean confirmation is disabled. Never perform the signup sync here.
         setSession(req, res, r.data);
         return res.status(200).json({ ok: true, loggedIn: true, user: publicUser(r.data.user) });
       }
@@ -443,6 +471,9 @@ async function handleAuth(req, res, action) {
         console.error('login failed', l.status);
         return res.status(502).json({ error: 'provider_error' });
       }
+      if (!l.data.access_token || !l.data.refresh_token || !l.data.user || !l.data.user.id)
+        return res.status(502).json({ error: 'provider_error' });
+      await completeSignupContact(l.data);
       setSession(req, res, l.data);
       return res.status(200).json({ ok: true, user: publicUser(l.data.user) });
     }
@@ -587,7 +618,7 @@ async function handleAuth(req, res, action) {
         var pub=publicUser(ss.user);
         var synced=want?await addToBrevo(pub.email,pub.name,true):await removeFromBrevo(pub.email);
         if(!synced)return res.status(502).json({error:'provider_error'});
-        var mu=await gotrue('/user',{method:'PUT',token:ss.token,body:{data:{marketing:want}}});
+        var mu=await gotrue('/user',{method:'PUT',token:ss.token,body:{data:{marketing:want,fs_brevo_signup_pending:false}}});
         if(!mu.ok)return res.status(502).json({error:'preferences_update_failed'});
         return res.status(200).json({ok:true,marketing:want,synced:true});
       }

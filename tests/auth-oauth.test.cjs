@@ -157,3 +157,62 @@ test('release gate defaults to no provider without contacting Supabase', async (
   assert.equal((await run('oauth-start',post({provider:'azure'}))).body.error,'provider_disabled');
   assert.equal(calls.length,0);
 });
+
+const signupForm = {name:'Test Fan',email:'fan@example.invalid',password:'some-password',marketing:true};
+const requiredEmailSettings = [200,{mailer_autoconfirm:false}];
+const brevoEnv = { BREVO_API_KEY:'fake-brevo-key', BREVO_LIST_ID:'42' };
+function newPasswordSession({confirmed=true,marketing=true,pending=true}={}) {
+  return {...session[1],user:{...session[1].user,email_confirmed_at:confirmed?'2026-01-01T00:00:00Z':null,
+    user_metadata:{name:'Test Fan',marketing,fs_brevo_signup_pending:pending}}};
+}
+test('signup without a verified session never writes a Brevo contact; opt-in is deferred', async()=>{
+  const {run,calls}=setup([requiredEmailSettings,[200,{id:'fake-or-unconfirmed',email:signupForm.email}]],brevoEnv);
+  assert.deepEqual((await run('signup',post(signupForm))).body,{ok:true,needsConfirm:true});
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].url,base+'/auth/v1/signup');
+  assert.deepEqual(JSON.parse(calls[1].opts.body).data,{name:'Test Fan',marketing:true,fs_brevo_signup_pending:true});
+});
+test('a verified password login consumes the deferred signup consent and syncs the verified address',async()=>{
+  for(const marketing of [true,false]){
+    const {run,calls}=setup([[200,newPasswordSession({marketing})],requiredEmailSettings,[200,{}],[201,{}]],brevoEnv);
+    const r=await run('login',post({email:signupForm.email,password:signupForm.password}));
+    assert.equal(r.status,200);
+    assert.deepEqual(JSON.parse(calls[2].opts.body),{data:{fs_brevo_signup_pending:false}});
+    assert.equal(calls[2].opts.headers.authorization,'Bearer access');
+    assert.equal(calls[3].url,'https://api.brevo.com/v3/contacts');
+    const payload=JSON.parse(calls[3].opts.body);
+    assert.equal(payload.email,signupForm.email);
+    assert.deepEqual(payload.listIds,marketing?[42]:undefined);
+    assert.equal(calls.length,4);
+  }
+});
+test('unverified or already-synced password sessions do not write to Brevo',async()=>{
+  for(const u of [newPasswordSession({confirmed:false}),newPasswordSession({pending:false})]){
+    const {run,calls}=setup([[200,u]],brevoEnv);
+    assert.equal((await run('login',post(signupForm))).status,200);
+    assert.equal(calls.length,1);
+  }
+});
+test('immediate auto-confirmed signup and unverified settings cannot sync contacts',async()=>{
+  for(const settings of [[200,{mailer_autoconfirm:true}],[503,{}]]){
+    const t=setup([settings,[200,newPasswordSession()]],brevoEnv);
+    assert.equal((await t.run('signup',post(signupForm))).body.loggedIn,true);
+    assert.equal(JSON.parse(t.calls[1].opts.body).data.fs_brevo_signup_pending,false);
+    assert.equal(t.calls.length,2);
+    const follow=setup([[200,newPasswordSession()],settings],brevoEnv);
+    assert.equal((await follow.run('login',post(signupForm))).status,200);
+    assert.equal(follow.calls.length,2);
+  }
+});
+test('failed intent update never writes to Brevo and preserves sign-in',async()=>{
+  const {run,calls}=setup([[200,newPasswordSession()],requiredEmailSettings,[503,{}]],brevoEnv);
+  assert.equal((await run('login',post(signupForm))).status,200);
+  assert.equal(calls.length,3);
+});
+test('partial password token response never establishes a session',async()=>{
+  const {run,calls}=setup([[200,{access_token:'partial'}]],brevoEnv);
+  const r=await run('login',post(signupForm));
+  assert.equal(r.status,502);
+  assert.equal(r.headers['Set-Cookie'],undefined);
+  assert.equal(calls.length,1);
+});
