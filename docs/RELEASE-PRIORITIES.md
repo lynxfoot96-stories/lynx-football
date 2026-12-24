@@ -10,13 +10,16 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [x] Verified the disposable email account and its saved Getafe favorite in Supabase; owner confirmed the corresponding Brevo contact was created and the Getafe crest displays in pinned favorites.
 - [ ] Microsoft Entra registration/provider configuration is postponed at the owner's request. Complete the remaining sign-in, identity linking, cancellation, logout, session renewal, password recovery, cross-device Following synchronization and phone/PWA checks (see OAUTH-SETUP.md).
 - [x] Implement gated in-app deletion and a public deletion resource with an email-request fallback; mocked cross-origin, recent-authentication, identity and failure tests pass.
-- [ ] Complete the disposable account deletion in the gated preview and verify removal from Auth and Brevo. Production deletion remains disabled until verified and approved (see ACCOUNT-DELETION-SETUP.md).
-- [ ] Complete database/storage and email data inventory, retention review, backup lifecycle and post-deletion access checks before production activation.
+- [x] Disposable account deletion passed in the gated preview on 2026-12-24: owner submitted the request; Supabase verified zero remaining Auth user, identities, sessions, refresh tokens and storage objects for the test UUID; the Brevo screenshot returned to the original four contacts with the test contact absent. The preview-only test flag is configured off for the next deployment. Production deletion remains disabled until final approval (see ACCOUNT-DELETION-SETUP.md).
+- [x] Live database inventory confirmed three public tables, no public foreign keys referencing Auth users, and no Storage buckets or objects. RLS is enabled everywhere; `api_cache` and `players` are backend-only; `news_articles` permits public SELECT only for published rows, without public writes.
+- [ ] Complete provider retention, backup lifecycle, post-deletion access checks on other devices and any remaining privacy review before production activation.
 - [x] Prepare source-based privacy policy revision for accounts, synced favorites, social login and email processing; replace misleading nonfunctional cookie switches.
 - [ ] Confirm retention, controller details, provider settings, actual analytics and applicable consent; approve final policy.
 - [x] Owner confirmed that football96editz0@gmail.com receives email for Football Stories support and privacy requests.
 - [ ] Verify the signed-out deletion request link and reply workflow before launch.
-- [ ] Review Supabase RLS, environment/key scopes, endpoint protections, signup abuse/rate limits and secure backups. Verify football data and media rights and relevant privacy/store requirements before public launch.
+- [x] Fresh Supabase security/performance advisors reviewed. The RLS-without-policies notices are expected for the two private backend tables. The only other security warning is leaked-password protection, a Pro-plan feature; no paid upgrade was made. Do not remove the currently unused player search index without workload evidence.
+- [ ] Verify remaining environment/key scopes, signup abuse controls and secure backup/recovery. The guest newsletter endpoint currently allows an unverified email to create/update a Brevo contact; require a verified address (double opt-in or signed-in verified account) and prevent unauthorized preference changes before public launch.
+- [ ] Confirm football data and media rights and relevant privacy/store requirements.
 
 ## P1 — Performance and functional validation (next)
 - [ ] Capture mobile and desktop PageSpeed reports for Home, Matches and News before modifying working code. Prioritize observed LCP, INP and CLS issues plus accessibility.
@@ -33,13 +36,15 @@ Do not redesign Home or Matches or increase football API request rates merely to
 
 ## P2 — Web launch
 - [ ] Confirm permanent production domain before TWA packaging.
-- [ ] Submit sitemap in Search Console; validate indexing, titles, canonical tags and sharing previews.
+- [x] Verified all 30 sitemap URLs map to existing files in the release source.
+- [ ] Confirm the stable launch domain, complete canonical/OG metadata where missing, submit sitemap in Search Console, and verify indexing and sharing previews.
 - [ ] Verify analytics, cache effectiveness, actual provider traffic/cost and backup recovery.
 
 ## P2 — Android and Google Play
 - [ ] Confirm final app title/package ID/domain; inspect existing Android release scaffolding.
 - [x] Existing `android/README.md` documents the TWA and signing release gate. Verified the manifest icon files are PNGs with the declared 192×192, 512×512 and maskable 512×512 dimensions. A signed Android bundle and real Digital Asset Links remain pending.
-- [ ] Generate TWA, configure signing/Digital Asset Links, test signed AAB; verify current Google Play target SDK and testing requirements.
+- [x] Verified Google Play policy as of 2026-12-24: new standard phone apps must target API 36 or newer. Applicable newly created personal accounts need at least 12 continuous closed testers for 14 days before applying for production access.
+- [ ] Generate TWA targeting API 36+, configure signing/Digital Asset Links, and test a signed AAB. The current development environment has Java but lacks a configured Android SDK and Bubblewrap; use a trusted Android build environment.
 - [ ] Prepare store assets, accurate Data safety disclosures/content rating, deletion and privacy links; complete account-holder verification, testing and submission.
 
 ## After v1.0
