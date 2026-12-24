@@ -3,7 +3,9 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../site-files/api/_lib/auth.js'), 'utf8');
+const authPath = path.join(__dirname, '../site-files/api/_lib/auth.js');
+const source = fs.readFileSync(authPath, 'utf8');
+const authRequire = require('node:module').createRequire(authPath);
 const uuid = '11111111-2222-4333-8444-555555555555';
 const email = 'fan@example.invalid';
 const account = {id:uuid,email,email_confirmed_at:'2026-01-01T00:00:00Z'};
@@ -16,7 +18,7 @@ function jwt({age=0,method='password',sub=uuid}={}) {
 function setup(responses=[], overrides={}) {
   const calls=[];
   const ctx={
-    require: n=>n==='./club-results'?{}:require(n), module:{exports:{}},
+    require: n=>n==='./club-results'?{}:authRequire(n), module:{exports:{}},
     process:{env:{SUPABASE_URL:base,SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'server-key',BREVO_API_KEY:'email-key',
       VERCEL_ENV:'preview',FS_DELETION_TEST_USER_ID:uuid,FS_DELETION_TEST_EMAIL:email,
       FS_ACCOUNT_DELETION_ENABLED:'true',FS_BREVO_DEDICATED:'true',...overrides}},

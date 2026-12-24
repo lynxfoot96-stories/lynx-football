@@ -8,7 +8,7 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [x] Add automated mocked OAuth and email-login regression tests.
 - [x] Owner confirmed Google login worked in the integrated preview. Email signup and confirmation/login were also reported successful.
 - [x] Verified the disposable email account and its saved Getafe favorite in Supabase; owner confirmed the corresponding Brevo contact was created and the Getafe crest displays in pinned favorites.
-- [ ] Microsoft Entra registration/provider configuration is postponed at the owner's request. Complete the remaining sign-in, identity linking, cancellation, logout, session renewal, password recovery, cross-device Following synchronization and phone/PWA checks (see OAUTH-SETUP.md).
+- [ ] Microsoft Entra registration/provider configuration is resumed at the owner's request; awaiting the owner's Azure free-account setup/default directory. Complete the remaining sign-in, identity linking, cancellation, logout, session renewal, password recovery, cross-device Following synchronization and phone/PWA checks (see OAUTH-SETUP.md).
 - [x] Implement gated in-app deletion and a public deletion resource with an email-request fallback; mocked cross-origin, recent-authentication, identity and failure tests pass.
 - [x] Disposable account deletion passed in the gated preview on 2026-12-24: owner submitted the request; Supabase verified zero remaining Auth user, identities, sessions, refresh tokens and storage objects for the test UUID; the Brevo screenshot returned to the original four contacts with the test contact absent. The preview-only test flag is configured off for the next deployment. Production deletion remains disabled until final approval (see ACCOUNT-DELETION-SETUP.md).
 - [x] Live database inventory confirmed three public tables, no public foreign keys referencing Auth users, and no Storage buckets or objects. RLS is enabled everywhere; `api_cache` and `players` are backend-only; `news_articles` permits public SELECT only for published rows, without public writes.
@@ -20,7 +20,9 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [x] Fresh Supabase security/performance advisors reviewed. The RLS-without-policies notices are expected for the two private backend tables. The only other security warning is leaked-password protection, a Pro-plan feature; no paid upgrade was made. Do not remove the currently unused player search index without workload evidence.
 - [x] Prepare guest newsletter inbox-code confirmation, one-use expiry, rate limits and same-origin checks; do not write to Brevo before proof of email ownership. Nine new mocked tests pass (87 total); see NEWSLETTER-CONFIRMATION.md.
 - [ ] Verify actual transactional code delivery, confirmation and Brevo list membership with a disposable address on the preview; confirm unsubscribing and preference changes.
-- [ ] Verify remaining environment/key scopes, signup abuse controls and secure backup/recovery.
+- [x] Add server-side disposable-email protection from a 12,717-domain CC0 list and fail-closed password-registration inbox verification. Install and SQL-test the matching Supabase Before User Created hook.
+- [ ] Owner authorized activating the shared Auth hook; enable it in the Football Stories Supabase dashboard and confirm actual blocked/allowed signup plus existing sign-in. See REGISTRATION-SECURITY.md.
+- [ ] Verify remaining environment/key scopes, broader signup abuse controls and secure backup/recovery.
 - [ ] Confirm football data and media rights and relevant privacy/store requirements.
 
 - [x] Implement the dedicated password recovery page, server-verified inbox code, legacy reset-link compatibility, and stable login/signup artwork. All 95 mocked regression tests pass.

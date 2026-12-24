@@ -48,6 +48,14 @@ for(const page of ['login','signup']){
     assert.equal(submit.disabled,false);
     assert.ok(buttons.every(b=>!b.disabled));
   });
+  test(page+' shows Microsoft when configured and starts the same signup/sign-in flow',async()=>{
+    const {buttons,social,calls,redirects}=await mount(page,['google','azure']);
+    assert.equal(social.hidden,false);
+    assert.ok(buttons.every(b=>!b.hidden));
+    await buttons[1].click();
+    assert.deepEqual(JSON.parse(calls[1].opts.body),{provider:'azure',page,next:'following.html'});
+    assert.deepEqual(redirects,['https://auth.example.invalid/authorize']);
+  });
   test(page+' leaves email usable if providers are disabled or unavailable',async()=>{
     for(const providers of [[],null]){
       const {social,buttons,submit}=await mount(page,providers);

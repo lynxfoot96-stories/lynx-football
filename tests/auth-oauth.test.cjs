@@ -5,14 +5,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
 
-const source = fs.readFileSync(path.join(__dirname, '../site-files/api/_lib/auth.js'), 'utf8');
+const authPath = path.join(__dirname, '../site-files/api/_lib/auth.js');
+const source = fs.readFileSync(authPath, 'utf8');
+const authRequire = require('node:module').createRequire(authPath);
 const host = 'site-files-100.vercel.app';
 const origin = 'https://' + host;
 const base = 'https://auth.example.invalid';
 function setup(responses = [], overrides = {}) {
   const calls = [];
   const ctx = {
-    require: name => name === './club-results' ? {} : require(name),
+    require: name => name === './club-results' ? {} : authRequire(name),
     module: { exports: {} },
     process: { env: { SUPABASE_URL: base, SUPABASE_ANON_KEY: 'test-key', FS_OAUTH_GOOGLE_ENABLED: 'true', FS_OAUTH_MICROSOFT_ENABLED: 'true', ...overrides } },
     URL, URLSearchParams, AbortSignal, console,
@@ -193,16 +195,63 @@ test('unverified or already-synced password sessions do not write to Brevo',asyn
     assert.equal(calls.length,1);
   }
 });
-test('immediate auto-confirmed signup and unverified settings cannot sync contacts',async()=>{
-  for(const settings of [[200,{mailer_autoconfirm:true}],[503,{}]]){
-    const t=setup([settings,[200,newPasswordSession()]],brevoEnv);
-    assert.equal((await t.run('signup',post(signupForm))).body.loggedIn,true);
-    assert.equal(JSON.parse(t.calls[1].opts.body).data.fs_brevo_signup_pending,false);
-    assert.equal(t.calls.length,2);
+test('signup fails closed if email confirmation is off or settings are unavailable',async()=>{
+  for(const settings of [[200,{mailer_autoconfirm:true}],[200,{}],[503,{}]]){
+    const t=setup([settings],brevoEnv);
+    const r=await t.run('signup',post(signupForm));
+    assert.equal(r.status,503);
+    assert.equal(r.body.error,'signup_unavailable');
+    assert.equal(r.headers['Set-Cookie'],undefined);
+    assert.equal(t.calls.length,1);
     const follow=setup([[200,newPasswordSession()],settings],brevoEnv);
     assert.equal((await follow.run('login',post(signupForm))).status,200);
-    assert.equal(follow.calls.length,2);
+    assert.equal(follow.calls.length,2,'existing login stays available');
   }
+});
+test('unexpected signup session is revoked rather than issued to the browser',async()=>{
+  const t=setup([requiredEmailSettings,[200,newPasswordSession()],[204,{}]],brevoEnv);
+  const r=await t.run('signup',post(signupForm));
+  assert.equal(r.status,503);
+  assert.equal(r.headers['Set-Cookie'],undefined);
+  assert.equal(t.calls[2].url,base+'/auth/v1/logout?scope=local');
+  assert.equal(t.calls[2].opts.headers.authorization,'Bearer access');
+  assert.equal(t.calls.length,3);
+});
+test('disposable email signup rejected before calling Supabase or Brevo',async()=>{
+  for(const email of [' Fan@MAILINATOR.COM ', 'fan@sub.yopmail.com','fan@10minutemail.com','fan@guerrillamail.net','fan@maildrop.cc']){
+    const t=setup([],brevoEnv);
+    const r=await t.run('signup',post({...signupForm,email}));
+    assert.equal(r.status,400,email);
+    assert.equal(r.body.error,'temporary_email');
+    assert.equal(t.calls.length,0);
+    assert.equal(r.headers['Set-Cookie'],undefined);
+  }
+});
+test('normal, custom and tagged mailboxes remain eligible for confirmed signup',async()=>{
+  for(const email of ['Fan+football@gmail.com','fan@outlook.com','fan@hotmail.com','fan@icloud.com','fan@proton.me','fan@school.example.org','fan@mailinator.example.org','fan@privaterelay.appleid.com']){
+    const t=setup([requiredEmailSettings,[200,{}]],brevoEnv);
+    assert.equal((await t.run('signup',post({...signupForm,email}))).body.needsConfirm,true,email);
+    assert.equal(JSON.parse(t.calls[1].opts.body).email,email.toLowerCase());
+  }
+});
+test('malformed domains are rejected before the provider',async()=>{
+  for(const email of ['fan@-test.example','fan@test..example','fan@test.example.','fan@not_an_email.example','fan@@example.com',42]){
+    const t=setup([]);
+    const r=await t.run('signup',post({...signupForm,email}));
+    assert.equal(r.body.error,'invalid_email',String(email));
+    assert.equal(t.calls.length,0);
+  }
+});
+test('existing disposable mailbox login is not subject to new-account policy',async()=>{
+  const {run,calls}=setup([session]);
+  assert.equal((await run('login',post({...signupForm,email:'oldfan@yopmail.com'}))).status,200);
+  assert.equal(calls.length,1);
+});
+test('provider-level block is mapped to a friendly signup error',async()=>{
+  const {TEMPORARY_EMAIL_MESSAGE}=authRequire('./registration-email');
+  const {run,calls}=setup([requiredEmailSettings,[400,{error_code:'hook_error',msg:TEMPORARY_EMAIL_MESSAGE}]],brevoEnv);
+  assert.deepEqual((await run('signup',post(signupForm))).body,{error:'temporary_email'});
+  assert.equal(calls.length,2);
 });
 test('failed intent update never writes to Brevo and preserves sign-in',async()=>{
   const {run,calls}=setup([[200,newPasswordSession()],requiredEmailSettings,[503,{}]],brevoEnv);

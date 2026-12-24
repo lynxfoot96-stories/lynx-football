@@ -14,6 +14,7 @@
 //   BREVO_MEMBERS_LIST_ID        OPTIONAL: numeric id of a separate "Members" list in Brevo
 
 const { randomBytes, createHash } = require('node:crypto');
+const { registrationEmail, TEMPORARY_EMAIL_MESSAGE } = require('./registration-email');
 const OAUTH_COOKIE = 'fs_oauth';
 const AT = 'fs_at'; // access cookie
 const RT = 'fs_rt'; // refresh cookie
@@ -462,16 +463,20 @@ async function handleAuth(req, res, action) {
     if (action === 'signup') {
       if (b.company) return res.status(200).json({ ok: true, needsConfirm: true }); // honeypot
       var name = String(b.name || '').replace(/[\r\n<>]/g, ' ').trim().slice(0, 60);
-      var email = String(b.email || '').trim().toLowerCase();
+      var checkedEmail = registrationEmail(b.email);
+      var email = checkedEmail.email;
       var pw = String(b.password || '');
       if (!name) return res.status(400).json({ error: 'name_required' });
-      if (!validEmail(email)) return res.status(400).json({ error: 'invalid_email' });
+      if (checkedEmail.error) return res.status(400).json({ error: checkedEmail.error });
       if (pw.length < 8 || pw.length > 72) return res.status(400).json({ error: 'weak_password' });
 
-      var confirmEmail = await signupEmailConfirmationRequired();
-      var r = await gotrue('/signup', { body: { email: email, password: pw, data: { name: name, marketing: b.marketing === true, fs_brevo_signup_pending: confirmEmail } } });
+      if (!(await signupEmailConfirmationRequired()))
+        return res.status(503).json({ error: 'signup_unavailable' });
+      var r = await gotrue('/signup', { body: { email: email, password: pw, data: { name: name, marketing: b.marketing === true, fs_brevo_signup_pending: true } } });
       if (!r.ok) {
         var code = String(r.data.error_code || r.data.msg || '');
+        if ([r.data.msg, r.data.message, r.data.error_description].some(m => m === TEMPORARY_EMAIL_MESSAGE))
+          return res.status(400).json({ error: 'temporary_email' });
         if (/already|exists/i.test(code)) return res.status(409).json({ error: 'exists' });
         if (/weak|password/i.test(code)) return res.status(400).json({ error: 'weak_password' });
         if (r.status === 429 || /rate/i.test(code)) return res.status(429).json({ error: 'rate_limited' });
@@ -479,10 +484,11 @@ async function handleAuth(req, res, action) {
         return res.status(502).json({ error: 'provider_error' });
       }
 
-      if (r.data.access_token && r.data.refresh_token && r.data.user) {
-        // An immediate session may mean confirmation is disabled. Never perform the signup sync here.
-        setSession(req, res, r.data);
-        return res.status(200).json({ ok: true, loggedIn: true, user: publicUser(r.data.user) });
+      if (r.data.access_token || r.data.refresh_token) {
+        // Fail closed if provider configuration changes between the settings check and signup.
+        // Revoke any immediate session rather than treating an unverified signup as logged in.
+        if (r.data.access_token) await gotrue('/logout?scope=local', { token: r.data.access_token }).catch(() => {});
+        return res.status(503).json({ error: 'signup_unavailable' });
       }
       return res.status(200).json({ ok: true, needsConfirm: true });
     }
