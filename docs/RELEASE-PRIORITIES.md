@@ -18,8 +18,12 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [x] Owner confirmed that football96editz0@gmail.com receives email for Football Stories support and privacy requests.
 - [ ] Verify the signed-out deletion request link and reply workflow before launch.
 - [x] Fresh Supabase security/performance advisors reviewed. The RLS-without-policies notices are expected for the two private backend tables. The only other security warning is leaked-password protection, a Pro-plan feature; no paid upgrade was made. Do not remove the currently unused player search index without workload evidence.
-- [ ] Verify remaining environment/key scopes, signup abuse controls and secure backup/recovery. The guest newsletter endpoint currently allows an unverified email to create/update a Brevo contact; require a verified address (double opt-in or signed-in verified account) and prevent unauthorized preference changes before public launch.
+- [x] Prepare guest newsletter inbox-code confirmation, one-use expiry, rate limits and same-origin checks; do not write to Brevo before proof of email ownership. Nine new mocked tests pass (87 total); see NEWSLETTER-CONFIRMATION.md.
+- [ ] Verify actual transactional code delivery, confirmation and Brevo list membership with a disposable address on the preview; confirm unsubscribing and preference changes.
+- [ ] Verify remaining environment/key scopes, signup abuse controls and secure backup/recovery.
 - [ ] Confirm football data and media rights and relevant privacy/store requirements.
+
+- [ ] Verify the new direct email/password deletion form using a fresh disposable account in the gated preview; keep production disabled until approved.
 
 ## P1 — Performance and functional validation (next)
 - [ ] Capture mobile and desktop PageSpeed reports for Home, Matches and News before modifying working code. Prioritize observed LCP, INP and CLS issues plus accessibility.
