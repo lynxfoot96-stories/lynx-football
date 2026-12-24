@@ -23,6 +23,8 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [ ] Verify remaining environment/key scopes, signup abuse controls and secure backup/recovery.
 - [ ] Confirm football data and media rights and relevant privacy/store requirements.
 
+- [x] Implement the dedicated password recovery page, server-verified inbox code, legacy reset-link compatibility, and stable login/signup artwork. All 95 mocked regression tests pass.
+- [ ] Add the recovery OTP to the existing Supabase reset email template and test real password reset delivery, then verify the artwork scroll repair on desktop/mobile (see PASSWORD-RECOVERY.md).
 - [ ] Verify the new direct email/password deletion form using a fresh disposable account in the gated preview; keep production disabled until approved.
 
 ## P1 — Performance and functional validation (next)

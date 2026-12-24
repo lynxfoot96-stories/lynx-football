@@ -292,3 +292,70 @@ test('Following rejects a stale account identifier without writing data',async()
   assert.equal(r.status,409);
   assert.equal(t.calls.length,1);
 });
+
+const recoveryForm = {email:'fan@example.invalid',code:'123456',password:'a-new-test-pass'};
+const recoveryProof = [200,{access_token:'recovery-access',refresh_token:'recovery-refresh',
+  user:{id:'id',email:recoveryForm.email,email_confirmed_at:'2026-01-01T00:00:00Z'}}];
+test('recovery OTP proves the email through Supabase before changing password, then revokes sessions',async()=>{
+  const {run,calls}=setup([recoveryProof,[200,{}],[204,{}]]);
+  const r=await run('recover-code',post({...recoveryForm,type:'signup',access_token:'untrusted',user_id:'other'}));
+  assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,sessionsRevoked:true});
+  assert.equal(calls[0].url,base+'/auth/v1/verify');
+  assert.deepEqual(JSON.parse(calls[0].opts.body),{email:recoveryForm.email,token:recoveryForm.code,type:'recovery'});
+  assert.equal(calls[1].url,base+'/auth/v1/user');assert.equal(calls[1].opts.method,'PUT');
+  assert.equal(calls[1].opts.headers.authorization,'Bearer recovery-access');
+  assert.deepEqual(JSON.parse(calls[1].opts.body),{password:recoveryForm.password});
+  assert.equal(calls[2].url,base+'/auth/v1/logout?scope=global');
+  assert.ok(r.headers['Set-Cookie'].every(c=>c.includes('Max-Age=0')));
+  assert.equal(JSON.stringify(r).includes('recovery-access'),false);
+});
+test('recovery validates origin, code, email and password before contacting the provider',async()=>{
+  const {run,calls}=setup();
+  assert.equal((await run('recover-code',post(recoveryForm,{origin:'https://other.invalid'}))).status,403);
+  assert.equal((await run('recover-code',post({...recoveryForm,email:'garbage'}))).body.error,'invalid_email');
+  assert.equal((await run('recover-code',post({...recoveryForm,code:'1'}))).body.error,'invalid_code');
+  assert.equal((await run('recover-code',post({...recoveryForm,password:'short'}))).body.error,'weak_password');
+  assert.equal(calls.length,0);
+});
+test('invalid, expired, reused and throttled recovery codes never change a password',async()=>{
+  for (const [status,error] of [[400,'invalid_code'],[401,'invalid_code'],[403,'invalid_code'],[429,'rate_limited'],[500,'provider_unreachable']]){
+    const {run,calls}=setup([[status,{message:'private error'}]]);
+    const r=await run('recover-code',post(recoveryForm));assert.equal(r.body.error,error);assert.equal(calls.length,1);
+  }
+});
+test('mismatched or unconfirmed recovery identity cannot change a password and temporary session is revoked',async()=>{
+  for(const user of [{id:'wrong',email:'other@example.invalid',email_confirmed_at:'2026-01-01'}, {id:'id',email:recoveryForm.email}]){
+    const {run,calls}=setup([[200,{access_token:'recovery-access',user}],[204,{}]]);
+    const r=await run('recover-code',post(recoveryForm));assert.equal(r.body.error,'invalid_code');
+    assert.equal(calls.length,2);assert.equal(calls[1].url,base+'/auth/v1/logout?scope=local');
+  }
+});
+test('failed password update revokes temporary proof without granting login',async()=>{
+  const {run,calls}=setup([recoveryProof,[400,{message:'Password reuse'}],[204,{}]]);
+  const r=await run('recover-code',post(recoveryForm));
+  assert.equal(r.body.error,'recovery_update_failed');assert.equal(calls[2].url,base+'/auth/v1/logout?scope=local');
+  assert.equal(r.headers['Set-Cookie'],undefined);
+});
+test('password updated but logout failure reported accurately',async()=>{
+  const {run,calls}=setup([recoveryProof,[200,{}],[503,{}]]);
+  const r=await run('recover-code',post(recoveryForm));assert.deepEqual(r.body,{ok:true,sessionsRevoked:false});
+  assert.equal(calls.length,3);
+});
+test('legacy reset-link remains compatible and clears session after saving password',async()=>{
+  const {run,calls}=setup([[200,{}],[204,{}]]);
+  const r=await run('newpassword',post({access_token:'existing-link-token',password:recoveryForm.password}));
+  assert.deepEqual(r.body,{ok:true,sessionsRevoked:true});assert.equal(calls[0].opts.headers.authorization,'Bearer existing-link-token');
+  assert.equal(calls[1].url,base+'/auth/v1/logout?scope=global');
+});
+test('dedicated recovery UI navigates directly and removes risky visual layers only on account artwork',()=>{
+  const read=f=>fs.readFileSync(path.join(__dirname,'../site-files',f),'utf8');
+  assert.match(read('login.html'),/href="reset-password.html" id="forgot"/);
+  const html=read('reset-password.html');
+  assert.match(html,/id="request-form"/);assert.match(html,/Send code/);assert.match(html,/autocomplete="one-time-code"/);
+  assert.match(html,/post\('recover-code',\{email:email,code:code,password:password\}\)/);
+  assert.match(html,/post\('newpassword'/);assert.match(html,/history\.replaceState/);
+  for(const f of ['login.html','signup.html','reset-password.html']){
+    const s=read(f);assert.doesNotMatch(s,/\.auth-side:before|\.auth-side:after|backdrop-filter:blur\(10px\)/);
+    assert.match(s,/Never miss<br>the story/);
+  }
+});

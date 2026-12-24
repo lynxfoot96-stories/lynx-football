@@ -530,6 +530,41 @@ async function handleAuth(req, res, action) {
       return res.status(200).json({ ok: true });
     }
 
+    /* ----- INBOX CODE RECOVERY (verified by Supabase, never in the browser's session) ----- */
+    if (action === 'recover-code') {
+      var recoveryEmail = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
+      var recoveryCode = typeof b.code === 'string' ? b.code.trim() : '';
+      var newPassword = typeof b.password === 'string' ? b.password : '';
+      if (!validEmail(recoveryEmail)) return res.status(400).json({ error: 'invalid_email' });
+      if (!/^\d{6,10}$/.test(recoveryCode)) return res.status(400).json({ error: 'invalid_code' });
+      if (newPassword.length < 8 || newPassword.length > 72) return res.status(400).json({ error: 'weak_password' });
+      // Supabase consumes the recovery OTP and applies its own expiry and rate limits.
+      // Do not accept a session token, identity or arbitrary verification type from the caller.
+      var proof = await gotrue('/verify', { body: { email: recoveryEmail, token: recoveryCode, type: 'recovery' } });
+      if (proof.status === 429) return res.status(429).json({ error: 'rate_limited' });
+      if (proof.status >= 500) return res.status(503).json({ error: 'provider_unreachable' });
+      if (!proof.ok || !proof.data.access_token || !proof.data.user ||
+          !proof.data.user.id || !proof.data.user.email_confirmed_at ||
+          String(proof.data.user.email || '').trim().toLowerCase() !== recoveryEmail) {
+        if (proof.ok && proof.data.access_token) await gotrue('/logout?scope=local', { token: proof.data.access_token }).catch(function () {});
+        return res.status(400).json({ error: 'invalid_code' });
+      }
+      var changed;
+      try {
+        changed = await gotrue('/user', { method: 'PUT', token: proof.data.access_token, body: { password: newPassword } });
+      } catch (_) {
+        return res.status(502).json({ error: 'recovery_update_failed' });
+      } finally {
+        // Never set the temporary recovery session as a normal website login.
+        // On error revoke it locally, without logging out the user's other sessions.
+        if (!changed || !changed.ok) await gotrue('/logout?scope=local', { token: proof.data.access_token }).catch(function () {});
+      }
+      if (!changed.ok) return res.status(502).json({ error: 'recovery_update_failed' });
+      var revoked = await gotrue('/logout?scope=global', { token: proof.data.access_token }).catch(function () { return null; });
+      clearSession(req, res);
+      return res.status(200).json({ ok: true, sessionsRevoked: !!(revoked && revoked.ok) });
+    }
+
     /* ----- NEW PASSWORD (from the link in the reset email) ----- */
     if (action === 'newpassword') {
       var tok = String(b.access_token || '');
@@ -543,7 +578,9 @@ async function handleAuth(req, res, action) {
         console.error('newpassword failed', p.status);
         return res.status(502).json({ error: 'provider_error' });
       }
-      return res.status(200).json({ ok: true });
+      var linkRevoked = await gotrue('/logout?scope=global', { token: tok }).catch(function () { return null; });
+      clearSession(req, res);
+      return res.status(200).json({ ok: true, sessionsRevoked: !!(linkRevoked && linkRevoked.ok) });
     }
 
     /* ----- ACCOUNT PAGE ACTIONS (need to be logged in) ----- */
