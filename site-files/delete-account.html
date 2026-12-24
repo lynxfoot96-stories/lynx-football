@@ -1,43 +1,179 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Delete your account — Football Stories</title><link rel="icon" href="legal-logo.png" type="image/png">
-<meta name="description" content="Request the deletion of your Football Stories account and associated information.">
-<script>try{if(localStorage.getItem('fs96-theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
-<style>
-:root{--black:#08070a;--panel:#121116;--white:#f4f3f6;--muted:#a7a1b2;--line:#39333f;--accent:#a868ff;--danger:#c84148}
-html[data-theme=light]{--black:#f7f6fb;--panel:#fff;--white:#121116;--muted:#58536a;--line:#d5cfe0;--accent:#6927c7;--danger:#b92337}
-*{box-sizing:border-box}body{margin:0;background:var(--black);color:var(--white);font:16px/1.6 Inter,Arial,sans-serif}
-.delete-shell{max-width:740px;margin:0 auto;padding:112px 20px 60px}.delete-card{padding:clamp(20px,5vw,36px);background:var(--panel);border:1px solid var(--line);border-radius:16px}
-.delete-card h1{font-size:clamp(30px,5vw,44px);line-height:1.13;letter-spacing:-.03em;margin:4px 0 16px}.delete-card h2{font-size:20px;margin-top:24px}.delete-card p,.delete-card li{color:var(--muted)}.delete-card a{color:var(--accent);text-decoration:underline}
-.delete-brand{display:flex;align-items:center;gap:12px;margin-bottom:16px;font-weight:700;font-size:13px;letter-spacing:.08em}.delete-brand img{width:44px;height:44px;object-fit:contain}
-.delete-card input:not([type=checkbox]){width:100%;margin:6px 0 18px;font:inherit;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--black);color:var(--white)}
-.delete-card label{font-weight:600;display:block}.delete-check{display:flex!important;align-items:flex-start;gap:8px;margin:12px 0 20px}.delete-check input{flex:none;margin-top:6px;accent-color:var(--accent)}.delete-button{font:inherit;font-weight:700;padding:12px 18px;background:var(--danger);color:#fff;border:0;border-radius:8px;cursor:pointer}.delete-button:disabled{opacity:.55;cursor:not-allowed}.delete-status{border-top:1px solid var(--line);padding-top:16px;margin-top:22px;overflow-wrap:anywhere}.delete-card [hidden]{display:none!important}.delete-card :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-</style></head><body>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Delete your account — Football Stories</title>
+  <link rel="icon" href="legal-logo.png" type="image/png">
+  <meta name="description" content="Request the deletion of your Football Stories account and associated information.">
+  <script>
+  (function(){var m=/(?:^|;)\s*fs96-theme=(light|dark)/.exec(window.name||'');var v=m&&m[1];try{v=v||localStorage.getItem('fs96-theme')}catch(e){}if(v==='light')document.documentElement.setAttribute('data-theme','light');else if(v==='dark')document.documentElement.setAttribute('data-theme','dark');})();
+  </script>
+  <style>
+  @import url('https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800;900&family=Inter:wght@400;500;600;700&display=swap');
+  :root{--black:#08070A;--panel:#121116;--panel-2:#17151C;--line:rgba(255,255,255,.10);--white:#F4F3F6;--muted:#A7A1B2;--purple:#8A3FFC;--purple-bright:#A868FF;--orange:#FF7A1A;--orange-bright:#FF9540;--delete-link:#B88CFF;--delete-danger:#E65B6D;--delete-success:#8BE4B0}
+  html[data-theme=light]{--black:#F7F6FB;--panel:#fff;--panel-2:#F0EEF6;--line:rgba(20,15,30,.13);--white:#121116;--muted:#58536A;--delete-link:#6927C7;--delete-danger:#AC2638;--delete-success:#17643D}
+  *{box-sizing:border-box}
+  body{margin:0;padding-top:77px;background:var(--black);color:var(--white);font-family:Inter,Arial,sans-serif}
+  a{color:inherit;text-decoration:none}
+  button,input{font:inherit}
+  .delete-shell{min-height:calc(100vh - 77px);min-height:calc(100dvh - 77px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);grid-template-rows:auto 1fr;grid-template-areas:"intro impact" "actions impact"}
+  .delete-intro{grid-area:intro;padding:clamp(38px,5vw,76px) clamp(28px,5vw,100px) 0;min-width:0}
+  .delete-actions{grid-area:actions;padding:0 clamp(28px,5vw,100px) 48px;min-width:0}
+  .delete-inner{max-width:500px;width:100%;margin:0 auto}
+  .delete-eyebrow{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.5;font-weight:800;letter-spacing:.15em;text-transform:uppercase;color:var(--orange-bright)}
+  .delete-eyebrow img{width:26px;height:26px;object-fit:contain;flex:none}
+  .delete-intro h1{font-family:'Big Shoulders Display',Impact,sans-serif;font-size:clamp(48px,5.7vw,78px);font-weight:900;line-height:.98;letter-spacing:.012em;text-transform:uppercase;margin:16px 0}
+  .delete-accent{display:block;background:linear-gradient(100deg,var(--white) 5%,var(--purple-bright) 66%,var(--orange-bright) 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+  .delete-lead{font-size:14px;line-height:1.65;color:var(--muted);margin:0 0 22px}
+  .delete-lead strong{color:var(--white)}
+  .delete-shell a:focus-visible,.delete-shell button:focus-visible,.delete-shell input:focus-visible{outline:2px solid var(--purple-bright);outline-offset:3px}
+  .delete-shell [hidden]{display:none!important}
+  .delete-status{margin:0 0 18px;padding:13px 15px;border:1px solid var(--line);border-left:3px solid var(--purple);border-radius:11px;background:var(--panel);color:var(--muted);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+  .delete-status[data-tone=success]{border-left-color:var(--delete-success);color:var(--delete-success)}
+  .delete-action{margin:0 0 18px}
+  .delete-primary,.delete-button,.delete-email{min-height:48px;width:100%;display:flex;justify-content:center;align-items:center;gap:9px;padding:12px 16px;border:0;border-radius:11px;color:#fff;font-size:14px;font-weight:800;text-align:center;line-height:1.4;cursor:pointer}
+  .delete-primary{background:linear-gradient(100deg,var(--purple),#6C1FE0);box-shadow:0 9px 26px rgba(138,63,252,.21)}
+  .delete-primary:hover{filter:brightness(1.07)}
+  .delete-field{margin:0 0 17px}
+  .delete-field label{display:block;font-size:13px;font-weight:700;margin-bottom:9px}
+  .delete-field input{width:100%;height:49px;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--white);padding:0 15px}
+  .delete-field input:focus{border-color:var(--purple-bright);box-shadow:0 0 0 3px rgba(138,63,252,.16);outline:none}
+  .delete-identity{font-size:13px;line-height:1.6;color:var(--muted);margin:0 0 17px;overflow-wrap:anywhere}
+  .delete-identity strong{color:var(--white)}
+  .delete-check{display:flex;align-items:flex-start;gap:11px;margin:0 0 20px;font-size:13px;line-height:1.55;color:var(--muted);cursor:pointer}
+  .delete-check input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--purple)}
+  .delete-button{background:linear-gradient(100deg,#B92337,#932337);box-shadow:0 8px 24px rgba(185,35,55,.16)}
+  .delete-button:hover{filter:brightness(1.11)}
+  .delete-button:disabled{opacity:.6;cursor:wait;filter:none}
+  .delete-help{margin-top:24px;padding-top:22px;border-top:1px solid var(--line)}
+  .delete-help h2{font-size:16px;line-height:1.4;margin:0 0 7px;font-weight:700}
+  .delete-help p{font-size:13px;color:var(--muted);line-height:1.6;margin:0 0 14px}
+  .delete-email{border:1px solid var(--line);background:var(--panel);color:var(--white);font-size:13px}
+  .delete-email:hover{border-color:var(--purple-bright);color:var(--delete-link)}
+  .delete-back{display:inline-flex;align-items:center;gap:7px;margin-top:22px;color:var(--delete-link);font-size:13px;font-weight:700}
+  .delete-back:hover{text-decoration:underline}
+  .delete-side{grid-area:impact;position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:50px clamp(25px,5vw,70px);background:linear-gradient(135deg,#221032,#130E25)}
+  .delete-side:before{content:'';position:absolute;inset:-25%;background:radial-gradient(ellipse at 35% 28%,rgba(138,63,252,.9),transparent 33%),radial-gradient(ellipse at 85% 32%,rgba(255,122,26,.82),transparent 28%),radial-gradient(ellipse at 50% 85%,rgba(41,123,220,.6),transparent 37%);transform:rotate(-12deg);z-index:-2}
+  .delete-side:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(147deg,transparent 0 78px,rgba(255,255,255,.055) 80px 85px,transparent 88px 170px);opacity:.55;z-index:-1}
+  .delete-impact{max-width:480px;width:100%;padding:32px;border-radius:18px;background:rgba(9,8,15,.84);border:1px solid rgba(255,255,255,.16);box-shadow:0 26px 65px rgba(0,0,0,.25);backdrop-filter:blur(10px);color:#fff}
+  .delete-impact h2{font-family:'Big Shoulders Display',Impact,sans-serif;font-size:42px;line-height:1;letter-spacing:.01em;text-transform:uppercase;margin:0 0 14px}
+  .delete-impact-list{list-style:none;padding:0;margin:0}
+  .delete-impact-item{display:flex;align-items:flex-start;gap:13px;padding:12px 0;font-size:14px;line-height:1.45;font-weight:600}
+  .delete-impact-item svg{width:21px;height:21px;flex:none;color:#FF9540}
+  .delete-impact-item:nth-child(2) svg{color:#AB7DFF}
+  .delete-impact-item:nth-child(3) svg{color:#66B3FF}
+  .delete-impact-note{padding-top:16px;margin:14px 0 0;border-top:1px solid rgba(255,255,255,.16);font-size:12px;line-height:1.7;color:#C9C4D0}
+  .delete-impact-note strong{color:#fff}
+  .delete-impact-note a{color:#C7A6FF;text-decoration:underline;text-underline-offset:2px;font-weight:600}
+  @media(max-width:820px){
+    .delete-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:"intro" "impact" "actions"}
+    .delete-intro{padding:35px 22px 0}
+    .delete-actions{padding:24px 22px 44px}
+    .delete-side{background:transparent;padding:0 22px;display:block;overflow:visible}
+    .delete-side:before,.delete-side:after{display:none}
+    .delete-impact{max-width:500px;margin:0 auto;padding:21px;background:var(--panel);color:var(--white);border-color:var(--line);box-shadow:none;backdrop-filter:none}
+    .delete-impact h2{font-size:30px}
+    .delete-impact-item{font-size:13px;padding:8px 0}
+    .delete-impact-item svg{color:var(--orange)}
+    .delete-impact-item:nth-child(2) svg{color:var(--purple-bright)}
+    .delete-impact-item:nth-child(3) svg{color:#2786C7}
+    .delete-impact-note{border-color:var(--line);color:var(--muted)}
+    .delete-impact-note strong{color:var(--white)}
+    .delete-impact-note a{color:var(--delete-link)}
+  }
+  @media(max-width:360px){.delete-intro,.delete-actions,.delete-side{padding-left:16px;padding-right:16px}.delete-impact{padding:17px}.delete-intro h1{font-size:44px}}
+  </style>
+  <style id="fs-auth-theme-header-match">
+/* Exact homepage-style theme switch, independent of page-specific defaults. */
+.fs-hd #themeToggle {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  flex: 0 0 38px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  border: 1px solid var(--line, rgba(255,255,255,.1)) !important;
+  background: var(--panel-2, #17151C) !important;
+  color: var(--white, #F4F3F6) !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+}
+.fs-hd #themeToggle:hover {
+  border-color: var(--purple-bright, #A868FF) !important;
+  color: var(--purple-bright, #A868FF) !important;
+}
+.fs-hd #themeToggle svg {
+  width: 16px !important;
+  height: 16px !important;
+  flex: none !important;
+  stroke: currentColor;
+}
+.fs-hd #themeToggle .ti-sun { display: none !important; }
+.fs-hd #themeToggle .ti-moon { display: block !important; }
+html[data-theme="light"] .fs-hd #themeToggle .ti-sun { display: block !important; }
+html[data-theme="light"] .fs-hd #themeToggle .ti-moon { display: none !important; }
+.fs-hd #themeToggle:focus-visible {
+  outline: 2px solid var(--purple-bright, #A868FF) !important;
+  outline-offset: 3px;
+}
+</style>
+</head>
+<body>
 <script src="site-header.js" data-fixed></script>
-<main class="delete-shell"><article class="delete-card">
-<div class="delete-brand"><img src="legal-logo.png" alt="">FOOTBALL STORIES</div>
-<h1>Delete your account</h1>
-<p>Account deletion is permanent. It removes your Football Stories account and its saved profile, synchronized favorites, and Football Stories email contact, including newsletter and club-results subscriptions. It does not delete your Google or Microsoft account.</p>
-<p>Limited security, backup and delivery records may be retained as described in our <a href="privacy-policy.html">Privacy Policy</a>. Clear site data on any other device to remove locally cached information.</p>
-<p id="status" class="delete-status" role="status" aria-live="polite">Checking whether online deletion is available…</p>
-<p id="signin" hidden><a href="login.html?next=delete-account.html">Sign in again to continue &rarr;</a></p>
-<form id="delete-form" hidden>
-<p>Signed in as <strong id="account-email"></strong></p>
-<label for="confirm-email">Confirm your account email</label><input id="confirm-email" type="email" required autocomplete="off" maxlength="254">
-<label for="confirm-word">Type DELETE to confirm</label><input id="confirm-word" type="text" required autocomplete="off" autocapitalize="characters" maxlength="6" pattern="DELETE">
-<label class="delete-check"><input id="confirm-subscriptions" type="checkbox" required> I understand that this also removes my Football Stories email subscriptions and cannot be undone.</label>
-<button type="submit" class="delete-button" id="delete-go">Permanently delete my account</button>
-</form>
-<p id="home-link" hidden><a href="index.html">Return to Football Stories &rarr;</a></p>
-<h2>Can't sign in, or need help?</h2>
-<p><a href="mailto:football96editz0@gmail.com?subject=Football%20Stories%20account%20deletion%20request">Request account deletion by email</a>. Send your request from the email associated with your account if possible. We may ask you to verify your identity; never send your password or sign-in codes.</p>
-<p><a href="account.html">Back to account</a> · <a href="privacy-policy.html">Privacy Policy</a></p>
-</article></main>
+<main class="delete-shell" aria-labelledby="delete-title">
+  <section class="delete-intro">
+    <div class="delete-inner">
+      <div class="delete-eyebrow"><img src="legal-logo.png" alt="">Football Stories · Your account</div>
+      <h1 id="delete-title">Delete your <span class="delete-accent">account.</span></h1>
+      <p class="delete-lead"><strong>Account deletion is permanent.</strong> Review what will be removed, then confirm your identity or request deletion by email.</p>
+    </div>
+  </section>
+  <aside class="delete-side" aria-labelledby="impact-title">
+    <div class="delete-impact">
+      <h2 id="impact-title">What gets deleted</h2>
+      <ul class="delete-impact-list">
+        <li class="delete-impact-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg><span>Your Football Stories account and saved profile.</span></li>
+        <li class="delete-impact-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8z"/></svg><span>Your synchronized clubs, players and other favorites.</span></li>
+        <li class="delete-impact-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>Your Football Stories email contact, including newsletter and club-results subscriptions.</span></li>
+      </ul>
+      <p class="delete-impact-note"><strong>Your Google or Microsoft account is not deleted.</strong> Limited security, backup and delivery records may be retained as described in our <a href="privacy-policy.html">Privacy Policy</a>. Clear site data on any other device to remove locally cached information.</p>
+    </div>
+  </aside>
+  <section class="delete-actions" aria-label="Account deletion request">
+    <div class="delete-inner">
+      <p id="status" class="delete-status" role="status" aria-live="polite">Checking account access…</p>
+      <p id="signin" class="delete-action" hidden><a class="delete-primary" href="login.html?next=delete-account.html">Sign in again to continue &rarr;</a></p>
+      <form id="delete-form" hidden>
+        <p class="delete-identity">Signed in as <strong id="account-email"></strong></p>
+        <div class="delete-field"><label for="confirm-email">Confirm your account email</label><input id="confirm-email" type="email" placeholder="you@example.com" required autocomplete="off" maxlength="254"></div>
+        <div class="delete-field"><label for="confirm-word">Type DELETE to confirm</label><input id="confirm-word" type="text" placeholder="DELETE" required autocomplete="off" autocapitalize="characters" maxlength="6" pattern="DELETE"></div>
+        <label class="delete-check"><input id="confirm-subscriptions" type="checkbox" required> I understand that this also removes my Football Stories email subscriptions and cannot be undone.</label>
+        <button type="submit" class="delete-button" id="delete-go">Permanently delete my account</button>
+      </form>
+      <p id="home-link" class="delete-action" hidden><a class="delete-primary" href="index.html">Return to Football Stories &rarr;</a></p>
+      <div class="delete-help">
+        <h2>Can't sign in, or need help?</h2>
+        <p>Send your request from the email associated with your account if possible. We may ask you to verify your identity; never send your password or sign-in codes.</p>
+        <a class="delete-email" href="mailto:football96editz0@gmail.com?subject=Football%20Stories%20account%20deletion%20request">Request account deletion by email</a>
+      </div>
+      <a class="delete-back" href="account.html">&larr; Back to account</a>
+    </div>
+  </section>
+</main>
 <script>
 (function(){
 'use strict';
 var $=function(id){return document.getElementById(id)},accountEmail='';
-function note(t){$('status').textContent=t;}
+function note(t,tone){var s=$('status');s.textContent=t;s.dataset.tone=tone||'neutral';}
 function showSignin(){ $('signin').hidden=false; $('delete-form').hidden=true; }
 function cleanLocal(email){
   try {
@@ -49,12 +185,12 @@ function check(){
  fetch('/api/scores?action=deletion-status',{credentials:'same-origin',cache:'no-store'})
  .then(function(r){if(!r.ok)throw Error('status');return r.json()})
  .then(function(j){
-  if(j.enabled!==true){note('Online account deletion is not available in this deployment. You can use the email request option below.');return;}
+  if(j.enabled!==true){note('To delete your account, use the email request option below.');return;}
   if(!j.signedIn||!j.recent){note('For your security, sign in again using your existing login method. Then return here within ten minutes.');showSignin();return;}
   if(!j.email){note('We could not verify an email for this account. Use the email request option below.');return;}
   accountEmail=j.email;$('account-email').textContent=accountEmail;
   note('Review the account address and confirm below.');$('delete-form').hidden=false;
- }).catch(function(){note('Online deletion status is temporarily unavailable. Reload or use the email request option below.');});
+ }).catch(function(){note('We could not check account access right now. Reload or request deletion by email.');});
 }
 $('delete-form').addEventListener('submit',function(e){
  e.preventDefault();var b=$('delete-go');if(b.disabled)return;
@@ -65,7 +201,7 @@ $('delete-form').addEventListener('submit',function(e){
   headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,confirmation:word,removeSubscriptions:true})})
  .then(function(r){return r.json().then(function(j){return {ok:r.ok&&j.ok===true,error:j.error};})})
  .then(function(j){
-  if(j.ok){cleanLocal(accountEmail);$('delete-form').hidden=true;$('signin').hidden=true;$('home-link').hidden=false;note('Your Football Stories account and email contact have been deleted. You are signed out.');return;}
+  if(j.ok){cleanLocal(accountEmail);$('delete-form').hidden=true;$('signin').hidden=true;$('home-link').hidden=false;note('Your Football Stories account and email contact have been deleted. You are signed out.','success');return;}
   b.disabled=false;
   if(j.error==='recent_signin_required'||j.error==='not_logged_in'||j.error==='account_changed'){note('Sign in again and check the account address before continuing.');showSignin();return;}
   if(j.error==='email_cleanup_failed'){note('We could not remove the email contact. The account was not deleted; please try again or email support.');return;}
