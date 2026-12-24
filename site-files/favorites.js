@@ -55,6 +55,14 @@
   }
   // Server is authoritative unless this account has unsent local edits.
   var syncReady=false,syncTimer=null,activeEmail='',busy=false,sending=false,checking=false;
+  // Newsletter personalization may use favorites only after the current scope
+  // has been confirmed. Never fall back to another account's legacy cache.
+  var scopeReady=false;
+  function setScopeReady(value){
+    if(scopeReady===value)return;
+    scopeReady=value;
+    document.dispatchEvent(new CustomEvent('fs96:favorites-ready'));
+  }
   function pendingKey(){return storageKey+'_pending';}
   function pending(){try{return localStorage.getItem(pendingKey());}catch(e){return null;}}
   function markPending(){try{localStorage.setItem(pendingKey(),Date.now()+':'+Math.random());}catch(e){}}
@@ -77,13 +85,13 @@
   }
   function syncFavorites(){
     if(checking||sending)return;
-    checking=true;var g=++generation;
+    checking=true;setScopeReady(false);var g=++generation;
     fetch('/api/scores?action=me',{credentials:'same-origin',cache:'no-store'})
       .then(function(r){if(!r.ok)throw Error('session');return r.json();})
       .then(function(info){
         if(g!==generation)return;
         var email=info.user&&info.user.email?String(info.user.email).toLowerCase():'';
-        if(!email){syncReady=false;activeEmail='';if(storageKey!==KEY)setScope(KEY);return;}
+        if(!email){syncReady=false;activeEmail='';if(storageKey!==KEY)setScope(KEY);setScopeReady(true);return;}
         syncReady=false;activeEmail=email;
         var scope='fs96_favs_account_'+encodeURIComponent(email);
         if(storageKey!==scope)setScope(scope);
@@ -96,15 +104,19 @@
             write((Array.isArray(data.favorites)?data.favorites:[]).filter(function(x){return x&&TYPES[x.type]&&x.id!=null;}).slice(-MAX));
             busy=false;
           }
-          syncReady=true;sendFavorites();
+          syncReady=true;setScopeReady(true);sendFavorites();
         });
-      }).catch(function(){syncReady=false;}).finally(function(){checking=false;});
+      }).catch(function(){if(g===generation){syncReady=false;setScopeReady(false);}}).finally(function(){checking=false;});
   }
   document.addEventListener(EVT,function(){
     if(busy||storageKey===KEY)return;
     markPending();clearTimeout(syncTimer);syncTimer=setTimeout(sendFavorites,600);
   });
   window.addEventListener('online',syncFavorites);
+  document.addEventListener('fs96:account-deleted',function(){
+    // Discard the active account's in-memory list and ignore outstanding reads.
+    generation++;syncReady=false;activeEmail='';setScopeReady(false);setScope(KEY);setScopeReady(true);
+  });
 
   function idx(type, id) {
     var l = read();
@@ -191,6 +203,7 @@
 
   var api = {
     all: function (type) { return read().filter(function (f) { return !type || f.type === type; }); },
+    newsletterSelection: function () { return scopeReady ? {scope:storageKey, favorites:read().slice()} : null; },
     has: function (type, id) { return idx(type, id) !== -1; },
     toggle: function (item) {
       if (!item || !TYPES[item.type] || item.id == null || item.id === '') return false;

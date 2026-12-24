@@ -25,7 +25,10 @@ Do not redesign Home or Matches or increase football API request rates merely to
 
 - [x] Implement the dedicated password recovery page, server-verified inbox code, legacy reset-link compatibility, and stable login/signup artwork. All 95 mocked regression tests pass.
 - [ ] Add the recovery OTP to the existing Supabase reset email template and test real password reset delivery, then verify the artwork scroll repair on desktop/mobile (see PASSWORD-RECOVERY.md).
-- [ ] Verify the new direct email/password deletion form using a fresh disposable account in the gated preview; keep production disabled until approved.
+- [x] Direct email/password deletion tested successfully with a fresh disposable identity, as verified above. The next preview disables deletion again.
+- [x] Remove diagonal accent lines from login, signup, reset and deletion artwork; style Back to account and immediately refresh the header and favorites upon successful deletion.
+- [x] Fix newsletter personalization to use only confirmed current-account or isolated guest favorites, preserve manual league choices and leave personalized alerts opt-in. All 99 mocked regression tests pass.
+- [ ] Verify revised account screens and opt-in/personalization behavior on the deployed preview, including on mobile.
 
 ## P1 — Performance and functional validation (next)
 - [ ] Capture mobile and desktop PageSpeed reports for Home, Matches and News before modifying working code. Prioritize observed LCP, INP and CLS issues plus accessibility.

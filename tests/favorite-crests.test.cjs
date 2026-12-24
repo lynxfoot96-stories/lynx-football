@@ -85,3 +85,50 @@ test('offline directory and unknown club preserve initials, and missing player m
     assert.deepEqual(calls,['/api/player?clubs=1']);
   }
 });
+
+function mountNewsletterScope({user=null,serverFavorites=[],offline=false,holdMe=false}={}){
+  const guest={type:'club',id:'guest',name:'Guest club'},old={type:'club',id:'old',name:'Legacy favorite'};
+  const storage=new Map([['fs96_favs_guest_isolated_v2',JSON.stringify([guest])],['fs96_user_favorites',JSON.stringify([old])]]);
+  const callbacks={}, events=[],calls=[],doc={readyState:'loading',head:node('head'),body:node('body'),
+    createElement:node,querySelector:()=>null,querySelectorAll:()=>[],
+    addEventListener(name,fn){(callbacks[name]||=[]).push(fn)},
+    dispatchEvent(e){events.push(e.type);(callbacks[e.type]||[]).forEach(fn=>fn(e));}
+  };
+  let resumeMe;
+  const window={addEventListener(){}};
+  vm.runInNewContext(read('favorites.js'),{
+    window,document:doc,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+    sessionStorage:{getItem:()=>null,setItem(){}},CustomEvent:function(type,opts){this.type=type;this.detail=opts?.detail},
+    MutationObserver:function(){this.observe=()=>{}},requestAnimationFrame:()=>{},location:{pathname:'/subscribe.html'},
+    navigator:{onLine:true},clearTimeout,setTimeout,console,
+    fetch:async(url)=>{calls.push(url);if(offline)throw Error('offline');
+      if(url.includes('action=me')){if(holdMe)await new Promise(r=>resumeMe=r);return{ok:true,json:async()=>({user})}}
+      if(url.includes('action=getfavorites'))return{ok:true,json:async()=>({ok:true,favorites:serverFavorites})};
+      throw Error('unexpected network call')
+    }
+  });
+  const api=window.FS96Favorites;
+  return {api,calls,events,storage,start:()=>doc.dispatchEvent({type:'DOMContentLoaded'}),deleted:()=>doc.dispatchEvent({type:'fs96:account-deleted'}),resume:()=>resumeMe?.()};
+}
+test('newsletter favorites are hidden until the current scope is confirmed, then use actual signed-in favorites',async()=>{
+  const t=mountNewsletterScope({user:{email:'fan@example.invalid'},serverFavorites:[getafe],holdMe:true});
+  assert.equal(t.api.newsletterSelection(),null);t.start();assert.equal(t.api.newsletterSelection(),null);
+  t.resume();await tick();await tick();
+  const current=t.api.newsletterSelection();assert.match(current.scope,/fs96_favs_account_/);
+  assert.deepEqual(JSON.parse(JSON.stringify(current.favorites)),[getafe]);assert.ok(t.events.includes('fs96:favorites-ready'));
+  assert.equal(t.calls.length,2);
+});
+test('newsletter uses only isolated guest favorites when signed out; offline does not expose stale favorites',async()=>{
+  const t=mountNewsletterScope();t.start();await tick();
+  const current=t.api.newsletterSelection();assert.equal(current.scope,'fs96_favs_guest_isolated_v2');
+  assert.equal(current.favorites[0].name,'Guest club');assert.equal(current.favorites.length,1);
+  const f=mountNewsletterScope({offline:true});f.start();await tick();assert.equal(f.api.newsletterSelection(),null);
+  const html=read('subscribe.html');assert.doesNotMatch(html,/fs96_user_favorites/);
+  assert.match(html,/api\.newsletterSelection\(\)/);assert.match(html,/name="alerts">/);
+});
+test('account deletion immediately switches favorites to guest context and ignores in-flight account reads',async()=>{
+  const t=mountNewsletterScope({user:{email:'fan@example.invalid'},serverFavorites:[getafe],holdMe:true});
+  t.start();t.deleted();assert.equal(t.api.newsletterSelection().favorites[0].name,'Guest club');
+  t.resume();await tick();await tick();assert.equal(t.api.newsletterSelection().scope,'fs96_favs_guest_isolated_v2');
+  assert.equal(t.calls.length,1);
+});

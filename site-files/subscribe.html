@@ -377,7 +377,7 @@
 
           <div class="sub-personal" data-personal hidden>
             <label class="sub-check">
-              <input type="checkbox" name="alerts" checked>
+              <input type="checkbox" name="alerts">
               <span data-personal-text></span>
             </label>
           </div>
@@ -495,7 +495,6 @@
   'use strict';
 
   var ENDPOINT = '/api/scores?action=subscribe';
-  var FAV_KEY = 'fs96_user_favorites';
   var LEAGUES = [
     { id: 'premier-league', label: 'Premier League' },
     { id: 'la-liga', label: 'La Liga' },
@@ -507,11 +506,13 @@
 
   function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); }
 
+  function selection() {
+    var api = window.FS96Favorites;
+    return api && typeof api.newsletterSelection === 'function' ? api.newsletterSelection() : null;
+  }
   function readFavs() {
-    try {
-      var a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
-      return Array.isArray(a) ? a.filter(function (f) { return f && f.type && f.name; }) : [];
-    } catch (e) { return []; }
+    var current = selection();
+    return current && Array.isArray(current.favorites) ? current.favorites.filter(function (f) { return f && f.type && f.name; }) : [];
   }
   function namesOf(favs, type) {
     return favs.filter(function (f) { return f.type === type; }).map(function (f) { return String(f.name); });
@@ -528,29 +529,39 @@
     lab.appendChild(inp); lab.appendChild(sp); wrap.appendChild(lab);
   });
 
+  var lastScope = null;
+  var manuallyChosen = Object.create(null);
+  wrap.addEventListener('change', function(e) {
+    if(e.target && e.target.name === 'league') manuallyChosen[e.target.value] = true;
+  });
   function personalise() {
+    var current = selection();
     var favs = readFavs();
     var clubs = namesOf(favs, 'club');
+    var players = namesOf(favs, 'player');
     var favLeagueIds = namesOf(favs, 'league').map(slug);
-
-    Array.prototype.forEach.call(form.querySelectorAll('input[name="league"]'), function (i) {
-      if (favLeagueIds.indexOf(i.value) !== -1) i.checked = true;
-    });
-
     var box = document.querySelector('[data-personal]');
     var txt = document.querySelector('[data-personal-text]');
+    var alertInput = box.querySelector('input');
+    // Keep explicit league choices; automatic choices only come from the confirmed scope.
+    Array.prototype.forEach.call(form.querySelectorAll('input[name="league"]'), function (i) {
+      if (!manuallyChosen[i.value]) i.checked = favLeagueIds.indexOf(i.value) !== -1;
+    });
     txt.textContent = '';
-    if (!clubs.length) { box.hidden = true; return; }
-
-    var shown = clubs.slice(0, 3), extra = clubs.length - shown.length;
-    txt.appendChild(document.createTextNode('We noticed you favorite '));
+    if (!current) { box.hidden = true; return; }
+    if (lastScope !== current.scope) { alertInput.checked = false; lastScope = current.scope; }
+    var names = clubs.concat(players);
+    if (!names.length) { box.hidden = true; alertInput.checked = false; return; }
+    var shown = names.slice(0, 3), extra = names.length - shown.length;
+    txt.appendChild(document.createTextNode('You follow '));
     var strong = document.createElement('strong');
     strong.textContent = shown.join(', ') + (extra > 0 ? ' +' + extra + ' more' : '');
     txt.appendChild(strong);
-    txt.appendChild(document.createTextNode('. Would you like custom matchday alerts included in your weekly digest?'));
+    txt.appendChild(document.createTextNode('. Include personalized updates about your favorites in the newsletter?'));
     box.hidden = false;
-    box.querySelector('input').checked = true;
   }
+  document.addEventListener('fs96:favorites-ready', personalise);
+  document.addEventListener('fs96:favorites-changed', personalise);
   personalise();
 
   var confirmForm = document.querySelector('[data-confirm-form]');
@@ -600,7 +611,7 @@
     var fd = new FormData(form);
     var favs = readFavs();
     var alertsBox = form.querySelector('input[name="alerts"]');
-    var alerts = !!(alertsBox && !alertsBox.closest('[data-personal]').hidden && alertsBox.checked);
+    var alerts = !!(favs.length && alertsBox && !alertsBox.closest('[data-personal]').hidden && alertsBox.checked);
     var payload = {
       step: 'request',
       email: String(fd.get('email') || '').trim(),

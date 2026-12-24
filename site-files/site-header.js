@@ -270,7 +270,7 @@
     } else el.textContent = ini(user.name);
   }
 
-  var state = { wrap: null, menu: null, login: null };
+  var state = { wrap: null, menu: null, login: null }, accountDeleted = false;
 
   function close() {
     if (!state.menu) return;
@@ -324,6 +324,7 @@
   }
 
   function render(user) {
+    if (accountDeleted) return;
     var login = document.querySelector('.fs-hd__login');
     if (!login) return;
     state.login = login;
@@ -345,14 +346,20 @@
     if (state.login) state.login.style.removeProperty('display');
   }
 
+  document.addEventListener('fs96:account-deleted', function () {
+    accountDeleted = true;
+    try { localStorage.removeItem(HINT); } catch (e) {}
+    unrender();
+  });
   function init() {
+    if (accountDeleted) return;
     var hint = null;
     try { hint = JSON.parse(localStorage.getItem(HINT) || 'null'); } catch (e) {}
     if (hint && hint.email) render(hint); // instant, no flicker; confirmed below
     fetch('/api/scores?action=me', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { if(r.status===401)return {user:null};if(!r.ok)throw Error('Session unavailable');return r.json(); })
       .then(function (j) {
-        if(!j||!Object.prototype.hasOwnProperty.call(j,'user'))return;
+        if(accountDeleted||!j||!Object.prototype.hasOwnProperty.call(j,'user'))return;
         if (j.user) {
           try { localStorage.setItem(HINT, JSON.stringify({ name: j.user.name, email: j.user.email, avatar: j.user.avatar || '', color: j.user.color || '' })); } catch (e) {}
           render(j.user);
