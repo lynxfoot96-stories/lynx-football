@@ -338,14 +338,14 @@ function deletionAllowedFor(user) {
     (env.VERCEL_ENV === 'preview' && user.id === env.FS_DELETION_TEST_USER_ID &&
      String(user.email || '').trim().toLowerCase() === env.FS_DELETION_TEST_EMAIL.toLowerCase());
 }
-function recentlyAuthenticated(session) {
+function recentlyAuthenticated(session, methods) {
   // getSession verified this token with Supabase; refresh can change iat, so check amr.
   try {
     var claims = JSON.parse(Buffer.from(session.token.split('.')[1], 'base64url').toString('utf8'));
     if (claims.sub !== session.user.id || !Array.isArray(claims.amr)) return false;
     var now = Math.floor(Date.now()/1000);
     return claims.amr.some(function(a) {
-      return a && ['password','oauth','otp','magiclink'].includes(a.method) &&
+      return a && (methods || ['password','oauth','otp','magiclink']).includes(a.method) &&
         Number.isSafeInteger(a.timestamp) && a.timestamp <= now && now-a.timestamp <= 600;
     });
   } catch (_) { return false; }
@@ -358,7 +358,7 @@ async function handleDeletion(req, res, action) {
       var session = await getSession(req,res);
       if (!session) return res.status(200).json({enabled:true,signedIn:false});
       if (!deletionAllowedFor(session.user)) return res.status(200).json({enabled:false});
-      return res.status(200).json({enabled:true,signedIn:true,email:session.user.email||'',recent:recentlyAuthenticated(session)});
+      return res.status(200).json({enabled:true,signedIn:true,email:session.user.email||'',recent:recentlyAuthenticated(session),oauthRecent:recentlyAuthenticated(session,['oauth'])});
     } catch (_) { return res.status(503).json({error:'provider_unreachable'}); }
   }
   if (req.method !== 'POST') return res.status(405).json({error:'method_not_allowed'});
@@ -370,8 +370,30 @@ async function handleDeletion(req, res, action) {
   if (b.confirmation !== 'DELETE' || b.removeSubscriptions !== true ||
       typeof b.email !== 'string' || !validEmail(b.email.trim()))
     return res.status(400).json({error:'confirmation_required'});
+  var proofToken = null, completed = false;
   try {
     var ss=await getSession(req,res);
+    // A password submitted directly on the deletion page is verified by Auth.
+    // Do not create a browser session or call the signup/contact sync for this proof.
+    if (Object.prototype.hasOwnProperty.call(b,'password')) {
+      var requestedEmail=b.email.trim().toLowerCase();
+      if (typeof b.password !== 'string' || !b.password || b.password.length > 512)
+        return res.status(400).json({error:'invalid_credentials'});
+      if (process.env.VERCEL_ENV === 'preview' && requestedEmail !== process.env.FS_DELETION_TEST_EMAIL.toLowerCase())
+        return res.status(403).json({error:'deletion_unavailable'});
+      if (ss && (String(ss.user.email||'').trim().toLowerCase() !== requestedEmail || !deletionAllowedFor(ss.user)))
+        return res.status(409).json({error:'account_changed'});
+      var proof=await gotrue('/token?grant_type=password',{body:{email:requestedEmail,password:b.password}});
+      if (!proof.ok) return res.status(proof.status===429?429:proof.status>=500?503:401).json({error:proof.status===429?'rate_limited':proof.status>=500?'provider_unreachable':'invalid_credentials'});
+      proofToken=proof.data.access_token || null;
+      if (!proofToken || !proof.data.user || !proof.data.user.id)
+        return res.status(502).json({error:'deletion_unconfirmed'});
+      var verified=await gotrue('/user',{method:'GET',token:proofToken});
+      if (!verified.ok || !verified.data.id || verified.data.id!==proof.data.user.id || (ss && ss.user.id!==verified.data.id))
+        return res.status(403).json({error:'identity_unverified'});
+      ss={user:verified.data,token:proofToken};
+      if (!recentlyAuthenticated(ss,['password'])) return res.status(403).json({error:'recent_signin_required'});
+    }
     if (!ss || !ss.user) return res.status(401).json({error:'not_logged_in'});
     if (!deletionAllowedFor(ss.user)) return res.status(403).json({error:'deletion_unavailable'});
     var email=String(ss.user.email||'').trim().toLowerCase();
@@ -396,9 +418,14 @@ async function handleDeletion(req, res, action) {
       body:JSON.stringify({should_soft_delete:false}),signal:AbortSignal.timeout(10000)
     });
     if (!gone.ok) return res.status(502).json({error:'account_cleanup_failed'});
+    completed=true;
     res.setHeader('Set-Cookie',[cookie(req,AT,'',0),cookie(req,RT,'',0),cookie(req,OAUTH_COOKIE,'',0)]);
     return res.status(200).json({ok:true});
   } catch (_) { return res.status(502).json({error:'deletion_unconfirmed'}); }
+  finally {
+    // A failed attempt must not leave the password-proof session active.
+    if (proofToken && !completed) await gotrue('/logout?scope=local',{token:proofToken}).catch(function(){});
+  }
 }
 
 /* ---------- main entry ---------- */

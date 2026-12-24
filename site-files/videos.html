@@ -586,7 +586,7 @@ html[data-theme="light"] .video-card{box-shadow:0 1px 2px rgba(17,17,22,.03),0 1
   </button>
   <p class="vt-current" id="vtCurrent" aria-live="polite"></p>
 </div>
-<div class="vt-strip" id="vtStrip"><div class="vt-strip-inner"><div class="vt-track" id="vtTrack" role="group" aria-label="Filter videos by theme"></div></div></div>
+<div class="vt-strip" id="vtStrip" aria-hidden="true" inert><div class="vt-strip-inner"><div class="vt-track" id="vtTrack" role="group" aria-label="Filter videos by theme"></div></div></div>
 <div class="vgrid" id="vgrid"></div>
 <nav class="pager" id="vPager" aria-label="Video pages"></nav>
 </div></section></main>
@@ -788,22 +788,22 @@ html[data-theme="light"] .video-card{box-shadow:0 1px 2px rgba(17,17,22,.03),0 1
 
   function setOpen(open){
     strip.classList.toggle('open', open);
+    strip.inert=!open;strip.setAttribute('aria-hidden',String(!open));
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
   function plural(n){ return n + ' video' + (n === 1 ? '' : 's'); }
 
   var PER_PAGE = 9, curTopic = 'all', curPage = 1;
   var pagerEl = document.getElementById('vPager');
-  var appVideos = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || window.matchMedia('(display-mode: fullscreen)').matches;
-  var searchQuery = '', searchInput, searchClear, empty, loaded = false;
+  var searchQuery = '', searchInput, searchClear, empty, loaded = false, timer;
   function normalizeVideo(value){
     return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   }
-  if(appVideos){
-    searchQuery = new URLSearchParams(location.search).get('q') || '';
+  {
+    searchQuery = (new URLSearchParams(location.search).get('q') || '').slice(0,120);
     var searchBox = document.createElement('div');
-    searchBox.className='app-video-search';
-    searchBox.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><input type="search" autocomplete="off" aria-label="Search videos" placeholder="Search football videos…"><button type="button" aria-label="Clear video search" hidden>×</button>';
+    searchBox.className='app-video-search';searchBox.setAttribute('role','search');
+    searchBox.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><input type="search" autocomplete="off" aria-label="Search videos or themes" placeholder="Search videos, players or themes…" maxlength="120"><button type="button" aria-label="Clear video search" hidden>×</button>';
     bar.before(searchBox);
     searchInput=searchBox.querySelector('input');
     searchClear=searchBox.querySelector('button');
@@ -814,15 +814,15 @@ html[data-theme="light"] .video-card{box-shadow:0 1px 2px rgba(17,17,22,.03),0 1
       searchQuery=searchInput.value.trim();searchClear.hidden=!searchInput.value;
       curTopic='all';curPage=1;
       if(loaded) apply('all',1);
+      else {var u=new URL(location.href);u.searchParams.delete('theme');u.searchParams.delete('page');if(searchQuery)u.searchParams.set('q',searchQuery);else u.searchParams.delete('q');history.replaceState(null,'',u.pathname+u.search);}
     }
-    var timer;
     searchInput.addEventListener('input',function(){clearTimeout(timer);searchClear.hidden=!searchInput.value;timer=setTimeout(updateSearch,180);});
     searchClear.addEventListener('click',function(){clearTimeout(timer);searchInput.value='';updateSearch();searchInput.focus();});
   }
 
   function apply(topic, page, push){
     curTopic = topic;
-    var words = appVideos ? normalizeVideo(searchQuery).split(/\s+/).filter(Boolean) : [];
+    var words = normalizeVideo(searchQuery).split(/\s+/).filter(Boolean);
     var matched = cards.filter(function(c){
       if(topic !== 'all' && c.getAttribute('data-cat') !== topic) return false;
       if(!words.length) return true;
@@ -846,7 +846,7 @@ html[data-theme="light"] .video-card{box-shadow:0 1px 2px rgba(17,17,22,.03),0 1
     });
     current.textContent = '';
     var b = document.createElement('b');
-    b.textContent = appVideos && searchQuery ? 'Search results' : topic === 'all' ? 'All videos' : topic;
+    b.textContent = searchQuery ? 'Search results' : topic === 'all' ? 'All videos' : topic;
     current.appendChild(b);
     var dot = document.createElement('span'); dot.className = 'vt-dot'; dot.innerHTML = '&middot;';
     current.appendChild(dot);
@@ -857,16 +857,16 @@ html[data-theme="light"] .video-card{box-shadow:0 1px 2px rgba(17,17,22,.03),0 1
       var u = new URL(window.location.href);
       u.hash = '';
       if (topic === 'all') u.searchParams.delete('theme'); else u.searchParams.set('theme', topic);
-      if(appVideos){if(searchQuery) u.searchParams.set('q',searchQuery);else u.searchParams.delete('q');}
+      if(searchQuery) u.searchParams.set('q',searchQuery);else u.searchParams.delete('q');
       if (curPage > 1) u.searchParams.set('page', curPage); else u.searchParams.delete('page');
-      if(push && appVideos && u.href!==location.href) history.pushState(null,'',u.pathname+u.search); else history.replaceState(null, '', u.pathname + u.search);
+      if(push && u.href!==location.href) history.pushState(null,'',u.pathname+u.search); else history.replaceState(null, '', u.pathname + u.search);
     }catch(e){}
   }
 
   function pageHref(p){
     var q = [];
     if (curTopic !== 'all') q.push('theme=' + encodeURIComponent(curTopic));
-    if(appVideos && searchQuery) q.push('q='+encodeURIComponent(searchQuery));
+    if(searchQuery) q.push('q='+encodeURIComponent(searchQuery));
     if (p > 1) q.push('page=' + p);
     return 'videos.html' + (q.length ? '?' + q.join('&') : '');
   }
@@ -906,7 +906,7 @@ html[data-theme="light"] .video-card{box-shadow:0 1px 2px rgba(17,17,22,.03),0 1
   });
 
   toggle.addEventListener('click', function(){ setOpen(!strip.classList.contains('open')); });
-  if(appVideos)window.addEventListener('popstate',function(){clearTimeout(timer);var p=new URLSearchParams(location.search);searchQuery=p.get('q')||'';searchInput.value=searchQuery;searchClear.hidden=!searchQuery;if(loaded){var topic=p.get('theme')||'all';apply(topics.indexOf(topic)>=0?topic:'all',p.get('page')||1);}});
+  window.addEventListener('popstate',function(){clearTimeout(timer);var p=new URLSearchParams(location.search);searchQuery=(p.get('q')||'').slice(0,120);searchInput.value=searchQuery;searchClear.hidden=!searchQuery;if(loaded){var topic=p.get('theme')||'all';apply(topics.indexOf(topic)>=0?topic:'all',p.get('page')||1);}});
 
   window.FSV.load(function(list){
     var count = {};
@@ -927,8 +927,9 @@ html[data-theme="light"] .video-card{box-shadow:0 1px 2px rgba(17,17,22,.03),0 1
     topics = chips.map(function(c){ return c.getAttribute('data-topic'); });
     chips.forEach(function(ch){
       ch.addEventListener('click', function(){
+        clearTimeout(timer);searchQuery=searchInput.value.trim();searchClear.hidden=!searchQuery;
         apply(ch.getAttribute('data-topic'), 1, true);
-        setOpen(false);
+        setOpen(false);toggle.focus();
         bar.scrollIntoView({behavior:'smooth', block:'start'});
       });
     });
@@ -940,7 +941,7 @@ html[data-theme="light"] .video-card{box-shadow:0 1px 2px rgba(17,17,22,.03),0 1
     }catch(e){}
     var wantedPage = 1;
     try{ wantedPage = parseInt(new URLSearchParams(window.location.search).get('page'), 10) || 1; }catch(e){}
-    if(appVideos && searchQuery && curTopic==='all' && searchInput.value.trim()!==new URLSearchParams(location.search).get('q')) wanted=null;
+    if(searchQuery && curTopic==='all' && searchInput.value.trim()!==new URLSearchParams(location.search).get('q')) wanted=null;
     if (wanted && topics.indexOf(wanted) > 0){
       apply(wanted, wantedPage);
       setTimeout(function(){ bar.scrollIntoView({behavior:'smooth', block:'start'}); }, 80);

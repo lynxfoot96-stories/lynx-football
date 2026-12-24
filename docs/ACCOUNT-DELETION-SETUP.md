@@ -10,7 +10,7 @@ The API uses the existing /api/scores function. No new football API requests or 
 - FS_BREVO_DEDICATED=true (owner confirmed dedicated Football Stories Brevo workspace)
 - Existing SUPABASE_SERVICE_ROLE_KEY and BREVO_API_KEY must be configured server-side.
 
-Do not enable on Production yet. Verify the preview environment's Supabase and Brevo are safe for a disposable test account. The deletion UI asks for recent authentication (within 10 minutes, using the Supabase verified token's amr timestamps), matching email, exact DELETE confirmation and explicit acknowledgment of all Football Stories mail subscriptions being removed. It does not need a password for Google or Microsoft users. It validates the request origin and verified user, never trusts a supplied deletion target, deletes the Brevo contact first and then hard-deletes the Supabase Auth user and metadata. No real account has been deleted in this change.
+Do not enable on Production yet. Verify the preview environment's Supabase and Brevo are safe for a disposable test account. The deletion UI offers a direct email/password form, plus a separate link to reauthenticate with the original social provider. It asks for explicit acknowledgment of all Football Stories mail subscriptions being removed. The API verifies the password with Supabase, validates the returned user and recent password AMR (within 10 minutes), and revokes the temporary password-proof session if cleanup fails. A recent verified OAuth session does not need a password. The API retains the DELETE confirmation value and verifies the email against the authenticated identity. It validates the request origin and verified user, never trusts a supplied deletion target, deletes the Brevo contact first and then hard-deletes the Supabase Auth user and metadata. The earlier disposable-account test passed; the new direct password flow has mocked regression coverage and requires a fresh disposable live test.
 
 If Brevo fails, the account remains intact; if Supabase fails after Brevo, the email contact may already be gone and retry is supported. Lost network responses are not reported as success. The endpoint clears session cookies on confirmed success and the browser clears the current account-specific favorites and profile hint on that device. Other devices may still have local caches; deleting the Auth user invalidates refresh sessions but already issued access JWTs can survive until expiry. Verify all app endpoints validate the user and that no direct client access persists.
 
@@ -23,9 +23,9 @@ If Brevo fails, the account remains intact; if Supabase fails after Brevo, the e
 
 ## Test only with disposable accounts
 - Run node --test tests/*.test.cjs (mock providers only).
-- Preview gate off: deletion status returns enabled:false; direct action is unavailable; email request link is available.
+- Preview gate off: deletion status returns enabled:false; the direct form is visible but disabled and cannot transmit credentials; the secondary email request link is available.
 - Test one disposable identity at a time after verifying the data inventory. Enable the branch-specific gate only after pinning that identity. For password and OAuth tests, use separate fresh accounts and redeploy between them. For each account, add favorites and opt into both email lists.
-- Check expired session, stale authentication, wrong email, wrong confirmation, and cancel/back; none should delete anything.
+- Check expired session, stale authentication, wrong email, wrong password, wrong confirmation, and cancel/back; none should delete anything.
 - Complete one deliberate test deletion and confirm both Brevo contact and Supabase user/metadata are gone. Verify the signed-out state, other device session behavior, and no subsequent weekly mail; re-register same email if desired.
 - Test partial failure on mocks or sandbox only; never simulate failures against a real user's contact or account.
 - Validate on installed PWA and mobile browser; submit stable public URL in Play Console only after it works in production.

@@ -159,3 +159,35 @@ test('explicit production rollout still requires confirmation and recent authent
   assert.equal((await t.run('deleteaccount',post())).status,200);
   assert.equal(t.calls.length,4);
 });
+
+const password='fake-password-for-mock';
+const direct=(b={},headers={})=>({method:'POST',headers:{origin,...headers},body:{...confirmation,password,...b}});
+const grant=(user=account,token=jwt())=>({access_token:token,refresh_token:'proof-refresh',user});
+test('direct email and password form validates credentials and identity then deletes only the verified account, without returning tokens',async()=>{
+  const {run,calls}=setup([[200,grant()],[200,account],[204,{}],[200,{}]]);
+  const r=await run('deleteaccount',direct({user_id:'untrusted'}));
+  assert.deepEqual(r.body,{ok:true});assert.equal(r.status,200);
+  assert.deepEqual(calls.map(c=>c.url),[base+'/auth/v1/token?grant_type=password',base+'/auth/v1/user',contactURL,base+'/auth/v1/admin/users/'+uuid]);
+  assert.deepEqual(JSON.parse(calls[0].opts.body),{email,password});
+  assert.ok(r.headers['Set-Cookie'].every(c=>/Max-Age=0/.test(c)));
+});
+test('incorrect password, non-test address, missing confirmation and rate limit cannot delete or send mail',async()=>{
+  for(const [status,error] of [[400,'invalid_credentials'],[429,'rate_limited'],[500,'provider_unreachable']]){
+    const t=setup([[status,{}]]);assert.equal((await t.run('deleteaccount',direct())).body.error,error);assert.equal(t.calls.length,1);
+  }
+  const t=setup();assert.equal((await t.run('deleteaccount',direct({email:'other@example.invalid'}))).body.error,'deletion_unavailable');assert.equal((await t.run('deleteaccount',direct({password:''}))).body.error,'invalid_credentials');assert.equal((await t.run('deleteaccount',direct({removeSubscriptions:false}))).status,400);assert.equal(t.calls.length,0);
+});
+test('a password cannot be used to delete a different signed-in identity',async()=>{
+  const t=setup([[200,{...account,email:'other@example.invalid'}]]);assert.equal((await t.run('deleteaccount',direct({}, {cookie:'fs_at='+jwt()}))).body.error,'account_changed');assert.equal(t.calls.length,1);
+});
+test('a mismatched, unverified or stale password proof is rejected and its temporary session is revoked',async()=>{
+  for(const [g,u,err] of [[grant(),{...account,id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'},'identity_unverified'],[grant(),{...account,email_confirmed_at:null},'identity_unverified'],[grant(account,jwt({age:601})),account,'recent_signin_required']]){
+    const t=setup([[200,g],[200,u],[204,{}]]);assert.equal((await t.run('deleteaccount',direct())).body.error,err);assert.equal(t.calls.length,3);assert.equal(t.calls[2].url,base+'/auth/v1/logout?scope=local');
+  }
+});
+test('password proof session is revoked if contact cleanup fails, and never written to browser cookies',async()=>{
+  const t=setup([[200,grant()],[200,account],[503,{}],[204,{}]]);const r=await t.run('deleteaccount',direct());assert.equal(r.body.error,'email_cleanup_failed');assert.equal(r.headers['Set-Cookie'],undefined);assert.equal(t.calls[3].url,base+'/auth/v1/logout?scope=local');
+});
+test('status distinguishes recent social authentication from a password session',async()=>{
+  for(const method of ['password','oauth']){const t=setup([[200,account]]);const r=await t.run('deletion-status',{headers:{cookie:'fs_at='+jwt({method})}});assert.equal(r.body.oauthRecent,method==='oauth');}
+});

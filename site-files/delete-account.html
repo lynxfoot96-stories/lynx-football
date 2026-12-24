@@ -45,7 +45,13 @@
   .delete-check input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--purple)}
   .delete-button{background:linear-gradient(100deg,#B92337,#932337);box-shadow:0 8px 24px rgba(185,35,55,.16)}
   .delete-button:hover{filter:brightness(1.11)}
-  .delete-button:disabled{opacity:.6;cursor:wait;filter:none}
+  .delete-button:disabled{opacity:.6;cursor:not-allowed;filter:none}
+  .delete-fields{border:0;padding:0;margin:0;min-width:0}
+  .delete-fields:disabled input{opacity:.65;cursor:not-allowed}
+  .delete-social{margin:14px 0 0;text-align:center;color:var(--muted);font-size:13px;line-height:1.55}
+  .delete-social a,.delete-help a:not(.delete-email){color:var(--delete-link);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+  .delete-pw-wrap{position:relative}.delete-pw-wrap input{padding-right:70px}
+  .delete-show{position:absolute;right:5px;top:5px;background:none;border:0;color:var(--muted);padding:10px;font-size:12px;font-weight:700;cursor:pointer}
   .delete-help{margin-top:24px;padding-top:22px;border-top:1px solid var(--line)}
   .delete-help h2{font-size:16px;line-height:1.4;margin:0 0 7px;font-weight:700}
   .delete-help p{font-size:13px;color:var(--muted);line-height:1.6;margin:0 0 14px}
@@ -67,10 +73,10 @@
   .delete-impact-note strong{color:#fff}
   .delete-impact-note a{color:#C7A6FF;text-decoration:underline;text-underline-offset:2px;font-weight:600}
   @media(max-width:820px){
-    .delete-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:"intro" "impact" "actions"}
+    .delete-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;grid-template-areas:"intro" "actions" "impact"}
     .delete-intro{padding:35px 22px 0}
     .delete-actions{padding:24px 22px 44px}
-    .delete-side{background:transparent;padding:0 22px;display:block;overflow:visible}
+    .delete-side{background:transparent;padding:0 22px 36px;display:block;overflow:visible}
     .delete-side:before,.delete-side:after{display:none}
     .delete-impact{max-width:500px;margin:0 auto;padding:21px;background:var(--panel);color:var(--white);border-color:var(--line);box-shadow:none;backdrop-filter:none}
     .delete-impact h2{font-size:30px}
@@ -134,7 +140,7 @@ html[data-theme="light"] .fs-hd #themeToggle .ti-moon { display: none !important
     <div class="delete-inner">
       <div class="delete-eyebrow"><img src="legal-logo.png" alt="">Football Stories · Your account</div>
       <h1 id="delete-title">Delete your <span class="delete-accent">account.</span></h1>
-      <p class="delete-lead"><strong>Account deletion is permanent.</strong> Review what will be removed, then confirm your identity or request deletion by email.</p>
+      <p class="delete-lead"><strong>Account deletion is permanent.</strong> Enter your email and password to permanently delete your Football Stories account.</p>
     </div>
   </section>
   <aside class="delete-side" aria-labelledby="impact-title">
@@ -151,19 +157,19 @@ html[data-theme="light"] .fs-hd #themeToggle .ti-moon { display: none !important
   <section class="delete-actions" aria-label="Account deletion request">
     <div class="delete-inner">
       <p id="status" class="delete-status" role="status" aria-live="polite">Checking account access…</p>
-      <p id="signin" class="delete-action" hidden><a class="delete-primary" href="login.html?next=delete-account.html">Sign in again to continue &rarr;</a></p>
-      <form id="delete-form" hidden>
-        <p class="delete-identity">Signed in as <strong id="account-email"></strong></p>
-        <div class="delete-field"><label for="confirm-email">Confirm your account email</label><input id="confirm-email" type="email" placeholder="you@example.com" required autocomplete="off" maxlength="254"></div>
-        <div class="delete-field"><label for="confirm-word">Type DELETE to confirm</label><input id="confirm-word" type="text" placeholder="DELETE" required autocomplete="off" autocapitalize="characters" maxlength="6" pattern="DELETE"></div>
-        <label class="delete-check"><input id="confirm-subscriptions" type="checkbox" required> I understand that this also removes my Football Stories email subscriptions and cannot be undone.</label>
-        <button type="submit" class="delete-button" id="delete-go">Permanently delete my account</button>
+      <form id="delete-form" method="post">
+        <fieldset id="delete-fields" class="delete-fields" disabled>
+          <div class="delete-field"><label for="confirm-email">Email address</label><input id="confirm-email" type="email" placeholder="you@example.com" required autocomplete="email" maxlength="254"></div>
+          <div class="delete-field" id="password-field"><label for="confirm-password">Password</label><div class="delete-pw-wrap"><input id="confirm-password" type="password" placeholder="Your password" required autocomplete="current-password" maxlength="512"><button type="button" class="delete-show" id="show-password" aria-pressed="false">Show</button></div></div>
+          <label class="delete-check"><input id="confirm-subscriptions" type="checkbox" required> I understand that my account, favorites and Football Stories email subscriptions will be permanently removed.</label>
+          <button type="submit" class="delete-button" id="delete-go" disabled>Delete my account</button>
+        </fieldset>
       </form>
+      <p id="signin" class="delete-social" hidden>Signed up with Google or Microsoft? <a href="login.html?next=delete-account.html">Verify with your existing sign-in method</a>.</p>
       <p id="home-link" class="delete-action" hidden><a class="delete-primary" href="index.html">Return to Football Stories &rarr;</a></p>
       <div class="delete-help">
-        <h2>Can't sign in, or need help?</h2>
-        <p>Send your request from the email associated with your account if possible. We may ask you to verify your identity; never send your password or sign-in codes.</p>
-        <a class="delete-email" href="mailto:football96editz0@gmail.com?subject=Football%20Stories%20account%20deletion%20request">Request account deletion by email</a>
+        <h2>Need help?</h2>
+        <p>Can't access your account? <a href="mailto:football96editz0@gmail.com?subject=Football%20Stories%20account%20deletion%20request">Request deletion by email</a>. Never send your password or sign-in codes by email.</p>
       </div>
       <a class="delete-back" href="account.html">&larr; Back to account</a>
     </div>
@@ -172,9 +178,10 @@ html[data-theme="light"] .fs-hd #themeToggle .ti-moon { display: none !important
 <script>
 (function(){
 'use strict';
-var $=function(id){return document.getElementById(id)},accountEmail='';
+var $=function(id){return document.getElementById(id)},accountEmail='',oauthRecent=false,enabled=false;
 function note(t,tone){var s=$('status');s.textContent=t;s.dataset.tone=tone||'neutral';}
-function showSignin(){ $('signin').hidden=false; $('delete-form').hidden=true; }
+function setEnabled(value){enabled=value;$('delete-fields').disabled=!value;$('delete-go').disabled=!value;}
+function setOAuth(value){oauthRecent=value;$('password-field').hidden=value;$('confirm-password').required=!value;$('confirm-password').disabled=value;$('signin').hidden=value;if(value)$('confirm-password').value='';}
 function cleanLocal(email){
   try {
     var scope='fs96_favs_account_'+encodeURIComponent(email.toLowerCase());
@@ -182,29 +189,37 @@ function cleanLocal(email){
   }catch(e){}
 }
 function check(){
+ setEnabled(false);
  fetch('/api/scores?action=deletion-status',{credentials:'same-origin',cache:'no-store'})
  .then(function(r){if(!r.ok)throw Error('status');return r.json()})
  .then(function(j){
-  if(j.enabled!==true){note('To delete your account, use the email request option below.');return;}
-  if(!j.signedIn||!j.recent){note('For your security, sign in again using your existing login method. Then return here within ten minutes.');showSignin();return;}
-  if(!j.email){note('We could not verify an email for this account. Use the email request option below.');return;}
-  accountEmail=j.email;$('account-email').textContent=accountEmail;
-  note('Review the account address and confirm below.');$('delete-form').hidden=false;
- }).catch(function(){note('We could not check account access right now. Reload or request deletion by email.');});
+  if(j.enabled!==true){note('Direct account deletion is not available on this version yet. You can request deletion using the help link below.');return;}
+  accountEmail=j.signedIn&&j.email?j.email:'';
+  if(accountEmail)$('confirm-email').value=accountEmail;
+  setOAuth(j.oauthRecent===true&&!!accountEmail);setEnabled(true);
+  note(oauthRecent?'Your sign-in is verified. Review the email and confirm the permanent deletion.':'Confirm your identity to delete your account.');
+ }).catch(function(){note('We could not check account access right now. Reload or contact support.');});
 }
+$('show-password').addEventListener('click',function(){var p=$('confirm-password'),show=p.type==='password';p.type=show?'text':'password';this.textContent=show?'Hide':'Show';this.setAttribute('aria-pressed',String(show));});
 $('delete-form').addEventListener('submit',function(e){
- e.preventDefault();var b=$('delete-go');if(b.disabled)return;
- var email=$('confirm-email').value.trim(),word=$('confirm-word').value;
- if(email.toLowerCase()!==accountEmail.toLowerCase()||word!=='DELETE'||!$('confirm-subscriptions').checked){note('Enter your account email, DELETE, and confirm the subscription removal.');return;}
- b.disabled=true;note('Processing your deletion request. Do not close this page yet.');
+ e.preventDefault();var b=$('delete-go');if(!enabled||b.disabled)return;
+ var email=$('confirm-email').value.trim().toLowerCase(),password=$('confirm-password').value;
+ if(!email||accountEmail&&email!==accountEmail.toLowerCase()||!$('confirm-subscriptions').checked||(!oauthRecent&&!password)){note('Enter your account details and acknowledge permanent deletion.');return;}
+ var payload={email:email,confirmation:'DELETE',removeSubscriptions:true};
+ if(!oauthRecent)payload.password=password;
+ b.disabled=true;note('Deleting your account… Please keep this page open.');
+ $('confirm-password').value='';$('confirm-password').type='password';$('show-password').textContent='Show';$('show-password').setAttribute('aria-pressed','false');
  fetch('/api/scores?action=deleteaccount',{method:'POST',credentials:'same-origin',
-  headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,confirmation:word,removeSubscriptions:true})})
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
  .then(function(r){return r.json().then(function(j){return {ok:r.ok&&j.ok===true,error:j.error};})})
  .then(function(j){
-  if(j.ok){cleanLocal(accountEmail);$('delete-form').hidden=true;$('signin').hidden=true;$('home-link').hidden=false;note('Your Football Stories account and email contact have been deleted. You are signed out.','success');return;}
+  if(j.ok){cleanLocal(email);setEnabled(false);$('delete-form').hidden=true;$('signin').hidden=true;$('home-link').hidden=false;note('Your Football Stories account and email contact have been deleted. You are signed out.','success');return;}
   b.disabled=false;
-  if(j.error==='recent_signin_required'||j.error==='not_logged_in'||j.error==='account_changed'){note('Sign in again and check the account address before continuing.');showSignin();return;}
-  if(j.error==='email_cleanup_failed'){note('We could not remove the email contact. The account was not deleted; please try again or email support.');return;}
+  if(j.error==='invalid_credentials'){note('Incorrect email or password. Try again, or use your existing social sign-in.');return;}
+  if(j.error==='rate_limited'){note('Too many attempts. Please wait a few minutes before trying again.');return;}
+  if(j.error==='recent_signin_required'||j.error==='not_logged_in'||j.error==='account_changed'){setOAuth(false);note('Verify your account again before deleting it.');return;}
+  if(j.error==='deletion_unavailable'){setEnabled(false);note('Direct deletion is currently unavailable. Please contact support.');return;}
+  if(j.error==='email_cleanup_failed'){note('We could not remove the email contact. Your account was not deleted; please try again or contact support.');return;}
   if(j.error==='account_cleanup_failed'){note('The email contact was removed, but account deletion could not be completed. Retry or contact support.');return;}
   note('We could not confirm deletion. Please check your account or contact support before trying again.');
  }).catch(function(){b.disabled=false;note('We could not confirm the result. Check whether you can still access your account or contact support.');});

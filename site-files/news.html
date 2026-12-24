@@ -380,8 +380,8 @@ html[data-theme="light"] .hero-art::before{background:
 .hero-svg{position:absolute;top:-22%;right:-3%;height:144%;width:auto;aspect-ratio:600/540;overflow:visible}
 .hero-svg .pitch{fill:none;stroke:var(--pitch);stroke-width:1.2}
 .hero-svg .pitch .mk{stroke:var(--oc);stroke-width:1.4;opacity:.8}
-.hero-svg .patch polygon{fill:var(--hp);stroke:var(--hp);stroke-width:1.5;stroke-linejoin:round}
-.hero-svg .seam line{stroke:var(--hseam);stroke-width:1.6;stroke-linecap:round}
+.hero-svg .patch polygon,.hero-svg .patch path{fill:var(--hp);stroke:var(--hp);stroke-width:1.5;stroke-linejoin:round}
+.hero-svg .seam line,.hero-svg .seam path{fill:none;stroke:var(--hseam);stroke-width:1.6;stroke-linecap:round}
 .hero-svg .pt{fill:#fff;opacity:.55}.hero-svg .pt.p{fill:var(--pc)}.hero-svg .pt.o{fill:var(--oc)}
 html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
 .hero-svg .tr-glow{opacity:.75}
@@ -416,7 +416,10 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
 @media (prefers-reduced-motion:reduce){.pg,.nx-card,.nx-featured,.nx-img{transition:none!important}}
 </style>
 <style>
-.app-news-tools{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+.app-news-tools{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.app-news-tools .app-news-search{flex:1;min-width:0;min-height:44px}
+.app-news-tools .app-news-browse{align-self:stretch;min-height:44px;white-space:nowrap}
+@media(max-width:600px){.app-news-tools{flex-direction:column;align-items:stretch}.app-news-tools .app-news-browse{align-self:flex-start}}
 .app-news-search{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:10px 12px;color:var(--muted)}
 .app-news-search input{min-width:0;width:100%;border:0;outline:0;background:transparent;color:var(--white);font:inherit;font-size:16px}
 .app-news-search:focus-within{border-color:var(--purple-bright)}
@@ -487,7 +490,11 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
 </svg></div><div class="wrap"><div class="news-eyebrow"><span class="dot"></span>Updated every week</div><h1 class="display">All News</h1><p>Transfers, awards races and the storylines shaping the football world &mdash; every update in one place.</p></div></section>
 <section class="news-list"><div class="wrap">
 <div id="news-top" tabindex="-1"></div>
-<div class="news-filters" id="filters" role="group" aria-label="Filter news by category"><button type="button" class="news-filter on" data-cat="All" aria-pressed="true">All</button></div>
+<div class="app-news-tools">
+  <div class="app-news-search" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><input id="news-search" type="search" autocomplete="off" aria-label="Search news or themes" placeholder="Search news, clubs or themes…" maxlength="120"><button type="button" id="news-search-clear" aria-label="Clear news search" hidden>×</button></div>
+  <button type="button" id="news-browse" class="news-filter app-news-browse" aria-expanded="false" aria-controls="filters"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h13M3 19h18"/></svg><span>All themes</span><svg class="app-news-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+</div>
+<div class="news-filters" id="filters" role="group" aria-label="Filter news by category" hidden><button type="button" class="news-filter on" data-cat="All" aria-pressed="true">All</button></div>
 <p class="news-count" id="count" aria-live="polite"></p>
 <div id="note"></div>
 <div id="featured"></div>
@@ -540,40 +547,25 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
   });
 
   var all = STATIC.slice();   // merged + sorted list
-  var appNews = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || window.matchMedia('(display-mode: fullscreen)').matches;
   var state = readUrl();
   var feedPending=true, feedFailed=false;
-  var searchEl, clearEl, browseEl;
-  if(appNews){
-    var toolsEl = document.createElement('div');
-    toolsEl.className = 'app-news-tools';
-    toolsEl.innerHTML = '<label class="app-news-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><input type="search" autocomplete="off" aria-label="Search news" placeholder="Search football news…"><button type="button" aria-label="Clear news search" hidden>×</button></label><button type="button" class="news-filter app-news-browse" aria-expanded="false" aria-controls="filters"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h13M3 19h18"/></svg><span>Browse by theme</span><svg class="app-news-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>';
-    filtersEl.before(toolsEl);
-    searchEl=toolsEl.querySelector('input');
-    clearEl=toolsEl.querySelector('.app-news-search button');
-    browseEl=toolsEl.querySelector('.app-news-browse');
-    filtersEl.hidden=state.cat==='All';
-    function updateBrowse(){
-      browseEl.setAttribute('aria-expanded',String(!filtersEl.hidden));
-      browseEl.querySelector('span').textContent=state.cat==='All'?'Browse by theme':'Browse by theme · '+state.cat;
-    }
-    function syncSearch(){
-      searchEl.value=state.q||'';
-      clearEl.hidden=!searchEl.value;
-      updateBrowse();
-    }
-    browseEl.addEventListener('click',function(){filtersEl.hidden=!filtersEl.hidden;updateBrowse();});
-    var searchTimer;
-    function applySearch(){
-      clearTimeout(searchTimer);
-      state.q=searchEl.value.trim();state.cat='All';state.page=1;
-      history.replaceState(null,'',pageHref(1));render(false);updateBrowse();
-    }
-    searchEl.addEventListener('input',function(){clearEl.hidden=!searchEl.value;clearTimeout(searchTimer);searchTimer=setTimeout(applySearch,180);});
-    clearEl.addEventListener('click',function(){searchEl.value='';clearEl.hidden=true;applySearch();searchEl.focus();});
-    window.addEventListener('popstate',function(){clearTimeout(searchTimer);});
-    syncSearch();
+  var searchEl=document.getElementById('news-search'), clearEl=document.getElementById('news-search-clear'), browseEl=document.getElementById('news-browse');
+  var searchTimer;
+  function updateBrowse(){
+    browseEl.setAttribute('aria-expanded',String(!filtersEl.hidden));
+    browseEl.querySelector('span').textContent=state.cat==='All'?'All themes':state.cat;
   }
+  function syncSearch(){searchEl.value=state.q||'';clearEl.hidden=!searchEl.value;updateBrowse();}
+  browseEl.addEventListener('click',function(){filtersEl.hidden=!filtersEl.hidden;updateBrowse();});
+  filtersEl.addEventListener('keydown',function(e){if(e.key==='Escape'){filtersEl.hidden=true;updateBrowse();browseEl.focus();}});
+  function applySearch(){
+    clearTimeout(searchTimer);
+    state.q=searchEl.value.trim();state.cat='All';state.page=1;
+    history.replaceState(null,'',pageHref(1));render(false);
+  }
+  searchEl.addEventListener('input',function(){clearEl.hidden=!searchEl.value;clearTimeout(searchTimer);searchTimer=setTimeout(applySearch,180);});
+  clearEl.addEventListener('click',function(){searchEl.value='';clearEl.hidden=true;applySearch();searchEl.focus();});
+  syncSearch();
   function normalizeNews(s){
     return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   }
@@ -637,7 +629,7 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
 
   function filtered(){
     var list = state.cat === 'All' ? all : all.filter(function(a){ return a.cat === state.cat; });
-    if(!appNews || !state.q) return list;
+    if(!state.q) return list;
     var words = normalizeNews(state.q).split(/\s+/).filter(Boolean);
     return list.filter(function(a){
       var text=normalizeNews([a.title,a.dek,a.cat].join(' '));
@@ -658,11 +650,11 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
     if (state.page > pages && !feedPending) state.page = pages;
     if (state.page < 1) state.page = 1;
 
-    if(appNews){renderFilters();updateBrowse();}
+    renderFilters();updateBrowse();
     if (!list.length){
       featuredEl.innerHTML = '';
-      gridEl.innerHTML = feedPending ? '<p class="nx-empty" role="status">Loading more stories…</p>' : feedFailed ? '<p class="nx-empty">Some stories are unavailable. Please try again later.</p>' : appNews && state.q ? '<p class="nx-empty">No matching articles. Try a different player, club or keyword.</p>' : '<p class="nx-empty">No articles published yet. Check back soon.</p>';
-      pagerEl.innerHTML = ''; countEl.textContent = '';
+      gridEl.innerHTML = feedPending ? '<p class="nx-empty" role="status">Loading more stories…</p>' : feedFailed ? '<p class="nx-empty">Some stories are unavailable. Please try again later.</p>' : state.q ? '<p class="nx-empty">No matching articles. Try a different player, club or keyword.</p>' : '<p class="nx-empty">No articles published yet. Check back soon.</p>';
+      pagerEl.innerHTML = ''; countEl.textContent = feedPending?'':'0 stories';
       return;
     }
     var s = pageSlice(list, Math.min(state.page,pages));
@@ -670,7 +662,6 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
     gridEl.innerHTML = s.cards.map(cardHTML).join('');
     countEl.textContent = list.length + (list.length === 1 ? ' story' : ' stories') +
       (state.cat !== 'All' ? ' in ' + state.cat : '') + (pages > 1 ? ' · Page ' + state.page + ' of ' + pages : '');
-    if(!appNews) renderFilters();
     renderPager(pages);
     fillMissingImages();
     if (moveFocus){
@@ -682,13 +673,6 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
   function renderFilters(){
     var cats = ['All'];
     all.forEach(function(a){ if (cats.indexOf(a.cat) === -1) cats.push(a.cat); });
-    if(appNews){
-      var counts=Object.create(null);
-      all.slice(0,100).forEach(function(a,i){counts[a.cat]=(counts[a.cat]||0)+(i<30?3:1);});
-      var ranked=cats.slice(1).sort(function(a,b){return (counts[b]||0)-(counts[a]||0);}).slice(0,10);
-      if(state.cat!=='All' && ranked.indexOf(state.cat)===-1 && cats.indexOf(state.cat)!==-1){if(ranked.length===10) ranked.pop();ranked.push(state.cat);}
-      cats=['All'].concat(ranked);
-    }
     filtersEl.innerHTML = cats.map(function(c){
       var on = c === state.cat;
       return '<button type="button" class="news-filter' + (on ? ' on' : '') + '" data-cat="' + esc(c) + '" aria-pressed="' + on + '">' + esc(c) + '</button>';
@@ -698,7 +682,7 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
   function pageHref(p){
     var q = [];
     if (state.cat !== 'All') q.push('cat=' + encodeURIComponent(state.cat));
-    if (appNews && state.q) q.push('q=' + encodeURIComponent(state.q));
+    if (state.q) q.push('q=' + encodeURIComponent(state.q));
     if (p > 1) q.push('page=' + p);
     return 'news.html' + (q.length ? '?' + q.join('&') : '');
   }
@@ -770,7 +754,7 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
   function readUrl(){
     var p = new URLSearchParams(location.search);
     var page = parseInt(p.get('page'), 10);
-    return {cat: p.get('cat') || 'All', page: page > 0 ? page : 1, q: appNews ? (p.get('q') || '') : ''};
+    return {cat: p.get('cat') || 'All', page: page > 0 ? page : 1, q: (p.get('q') || '').slice(0,120)};
   }
   function go(newState, push){
     state = newState;
@@ -781,8 +765,9 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
   filtersEl.addEventListener('click', function(e){
     var b = e.target.closest('.news-filter'); if (!b) return;
     var cat = b.getAttribute('data-cat');
-    if (cat === state.cat) return;
-    state = {cat: cat, page: 1, q: appNews ? state.q : ''};
+    clearTimeout(searchTimer);
+    state = {cat: cat, page: 1, q: searchEl.value.trim()};
+    filtersEl.hidden=true;updateBrowse();browseEl.focus();
     history.pushState(null, '', pageHref(1));
     render(false);
   });
@@ -792,7 +777,7 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
     e.preventDefault();
     go({cat: state.cat, page: parseInt(a.getAttribute('data-page'), 10), q: state.q}, true);
   });
-  window.addEventListener('popstate', function(){ state = readUrl(); if(appNews) syncSearch(); render(false); });
+  window.addEventListener('popstate', function(){ clearTimeout(searchTimer);state = readUrl();filtersEl.hidden=true;syncSearch();render(false); });
 
   /* ---------- load ---------- */
   sortAll(); render(false);          // the hand-written stories show immediately
@@ -815,6 +800,7 @@ html[data-theme="light"] .hero-svg .pt.w{fill:var(--pc)}
     });
 })();
 </script>
+<script src="news-ball.js" defer></script>
 <script src="player-search.js"></script>
 </body>
 </html>
