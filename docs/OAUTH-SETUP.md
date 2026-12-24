@@ -8,7 +8,7 @@ The buttons are displayed only when the corresponding provider is enabled by Sup
 1. Confirm this is the Football Stories Supabase project used by the current Vercel deployment, **not** StudyFlow's project. Do not reuse another application's credentials.
 2. Keep the existing Supabase Site URL and redirect settings; add this exact URL to Authentication > URL Configuration > Redirect URLs:
    `https://site-files-100.vercel.app/api/scores?action=oauth-callback`
-   For testing, add the exact preview origin with the same path/query. Add the final custom origin if the production domain changes; avoid broad wildcard patterns in production.
+   For testing, add the exact preview origin with the same path/query. Password recovery also requires the exact `/reset-password.html` URL for each origin used in testing and production. Add the final custom origin if the production domain changes; avoid broad wildcard patterns in production.
 3. For Google, create a Web application OAuth client in Google Cloud, configure the OAuth consent screen/branding and test users, add the site's origin and the **Supabase callback URI** shown in the Google provider settings (typically https://<project-ref>.supabase.co/auth/v1/callback). Copy the client ID and secret directly into Supabase's Google provider settings.
 4. For Microsoft, register a Web application in Microsoft Entra with the intended personal and organizational account support. Use the same Supabase callback URI. Keep unverified email domains disallowed; configure the optional xms_edov and email claims as detailed in the Supabase Azure guide. Configure its client ID and secret in the Azure provider settings in Supabase, with the appropriate tenant. Supabase requests the email scope.
 5. Update the account/privacy disclosures and verify provider settings before activation. Set `FS_OAUTH_GOOGLE_ENABLED=true` and/or `FS_OAUTH_MICROSOFT_ENABLED=true` in the intended Vercel environment, and deploy. First enable only in Preview, then Production when approved and tested. Keep credentials in the provider and Supabase dashboards — never GitHub or chat.
@@ -21,7 +21,7 @@ Official configuration guides:
 - https://supabase.com/docs/guides/auth/sessions/pkce-flow
 
 ## Verification
-Run `node --test tests/auth-oauth.test.cjs` from repository root (Node 18+). These are mock-based tests and do not prove actual provider configuration or Vercel redirect behavior.
+Run `node --test tests/auth-oauth.test.cjs` from repository root (Node 18+). These are mock-based tests and do not prove actual provider configuration or Vercel redirect behavior. The authentication POST tests cover exact-origin restrictions, recovery responses and provider outages, logout, refresh-token renewal, and Following account isolation.
 
 In the actual preview deployment using disposable accounts:
 - Both buttons appear only when explicitly enabled. Check mobile and desktop, both themes.

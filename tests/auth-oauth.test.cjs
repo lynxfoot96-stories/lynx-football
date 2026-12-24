@@ -216,3 +216,79 @@ test('partial password token response never establishes a session',async()=>{
   assert.equal(r.headers['Set-Cookie'],undefined);
   assert.equal(calls.length,1);
 });
+
+test('state-changing auth posts require the exact site origin and reject cross-site contexts',async()=>{
+  for(const headers of [{},{origin:'null'},{origin:'http://'+host},{origin:'https://other.invalid'},
+      {origin,'sec-fetch-site':'cross-site'}]){
+    const {run,calls}=setup();
+    for(const action of ['signup','login','reset','logout','setfavorites','setmarketing']){
+      assert.equal((await run(action,post(signupForm,headers))).status,403);
+    }
+    assert.equal(calls.length,0);
+  }
+});
+test('password recovery uses the current site callback and does not reveal account existence',async()=>{
+  for(const response of [[200,{}],[404,{message:'user not found'}]]){
+    const {run,calls}=setup([response]);
+    const r=await run('reset',post({email:signupForm.email}));
+    assert.deepEqual(r.body,{ok:true});
+    const url=new URL(calls[0].url);
+    assert.equal(url.pathname,'/auth/v1/recover');
+    assert.equal(url.searchParams.get('redirect_to'),origin+'/reset-password.html');
+    assert.deepEqual(JSON.parse(calls[0].opts.body),{email:signupForm.email});
+  }
+});
+test('password recovery reports provider outage and rate limits without leaking details',async()=>{
+  for(const [status,expected,error] of [[503,503,'provider_unreachable'],[429,429,'rate_limited'],[401,502,'provider_error']]){
+    const {run,calls}=setup([[status,{message:'private error details'}]]);
+    const r=await run('reset',post({email:signupForm.email}));
+    assert.equal(r.status,expected);
+    assert.deepEqual(r.body,{error});
+    assert.equal(calls.length,1);
+  }
+});
+test('logout revokes the existing provider session and clears both local cookies', async()=>{
+  const {run,calls}=setup([[204,{}]]);
+  const r=await run('logout',post({},{origin,cookie:'fs_at=access; fs_rt=refresh'}));
+  assert.deepEqual(r.body,{ok:true});
+  assert.equal(calls[0].url,base+'/auth/v1/logout?scope=local');
+  assert.equal(calls[0].opts.headers.authorization,'Bearer access');
+  assert.ok(r.headers['Set-Cookie'].every(c=>/Max-Age=0/.test(c)));
+});
+test('expired access token exchanges the refresh token and renews both session cookies',async()=>{
+  const {run,calls}=setup([[401,{}],session]);
+  const r=await run('me',{headers:{cookie:'fs_at=expired; fs_rt=old-refresh'}});
+  assert.equal(r.status,200);
+  assert.equal(r.body.user.email,signupForm.email);
+  assert.equal(calls[1].url,base+'/auth/v1/token?grant_type=refresh_token');
+  assert.deepEqual(JSON.parse(calls[1].opts.body),{refresh_token:'old-refresh'});
+  assert.deepEqual(Array.from(r.headers['Set-Cookie'].map(v=>v.split(';')[0])),['fs_at=access','fs_rt=refresh']);
+});
+test('provider outage is distinguishable from a signed-out session',async()=>{
+  const {run}=setup([[503,{}]]);
+  const r=await run('me',{headers:{cookie:'fs_at=access'}});
+  assert.equal(r.status,503);
+  assert.deepEqual(r.body,{error:'provider_unreachable'});
+});
+test('Following reads and saves favorites of the server-verified account',async()=>{
+  const user={...session[1].user,user_metadata:{fs_favorites:[{id:'529',type:'club',name:'Barcelona'}]}};
+  const t=setup([[200,user],[200,user],[200,{}]]);
+  const h={origin,cookie:'fs_at=access'};
+  assert.deepEqual((await t.run('getfavorites',post({},h))).body,{ok:true,favorites:user.user_metadata.fs_favorites});
+  const result=await t.run('setfavorites',post({account:user.email,favorites:[
+    {id:'529',type:'club',name:'Barcelona',url:'team.html?id=529'},
+    {id:'529',type:'club',name:'Duplicates are removed'},
+    {id:'bad',type:'invalid',name:'Invalid type'}
+  ]},h));
+  assert.deepEqual(result.body,{ok:true,count:1});
+  assert.equal(t.calls[2].opts.headers.authorization,'Bearer access');
+  const saved=JSON.parse(t.calls[2].opts.body).data.fs_favorites;
+  assert.equal(saved[0].name,'Barcelona');
+  assert.equal(saved.length,1);
+});
+test('Following rejects a stale account identifier without writing data',async()=>{
+  const t=setup([[200,session[1].user]]);
+  const r=await t.run('setfavorites',post({account:'other@example.invalid',favorites:[]},{origin,cookie:'fs_at=access'}));
+  assert.equal(r.status,409);
+  assert.equal(t.calls.length,1);
+});

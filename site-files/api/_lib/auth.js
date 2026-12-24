@@ -93,11 +93,14 @@ function publicUser(u) {
 
 function validEmail(e) { return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e); }
 
-// Block cross-site form posts: if the browser sends an Origin, it must be this site.
+// The website's state-changing fetch requests must originate from the same
+// scheme and host. Reject cross-site form submissions and opaque origins.
 function sameOrigin(req) {
-  var o = req.headers.origin;
-  if (!o) return true;
-  try { return new URL(o).host === String(req.headers.host || ''); } catch (e) { return false; }
+  try {
+    const origin = oauthOrigin(req);
+    return !!origin && req.headers.origin === origin &&
+      req.headers['sec-fetch-site'] !== 'cross-site';
+  } catch (_) { return false; }
 }
 
 /* ---------- OAuth: server-side PKCE, using the existing HttpOnly session ---------- */
@@ -486,14 +489,17 @@ async function handleAuth(req, res, action) {
       return res.status(200).json({ ok: true });
     }
 
-    /* ----- FORGOT PASSWORD: sends the reset email (always answers ok, so nobody can probe which emails exist) ----- */
+    /* ----- FORGOT PASSWORD: do not reveal whether the address is registered ----- */
     if (action === 'reset') {
       var re = String(b.email || '').trim().toLowerCase();
       if (!validEmail(re)) return res.status(400).json({ error: 'invalid_email' });
-      var proto = /^localhost|^127\./.test(String(req.headers.host || '')) ? 'http' : 'https';
-      var redirect = encodeURIComponent(proto + '://' + req.headers.host + '/reset-password.html');
+      var redirect = encodeURIComponent(oauthOrigin(req) + '/reset-password.html');
       var rr = await gotrue('/recover?redirect_to=' + redirect, { body: { email: re } });
       if (rr.status === 429) return res.status(429).json({ error: 'rate_limited' });
+      // Report service failures without exposing provider details or address existence.
+      if (rr.status >= 500) return res.status(503).json({ error: 'provider_unreachable' });
+      if (!rr.ok && rr.status !== 400 && rr.status !== 404 && rr.status !== 422)
+        return res.status(502).json({ error: 'provider_error' });
       return res.status(200).json({ ok: true });
     }
 
