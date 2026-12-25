@@ -114,3 +114,13 @@ test('activation timeout and late update completion cannot trigger two reloads',
   const timeout=[...u.timers.values()][0];timeout();assert.equal(u.reloads,1);
   done({installing:null,waiting:null});await tick();assert.equal(u.reloads,1);
 });
+
+test('shared navigation and videos favicon reuse the existing identical logo asset',()=>{
+  const crypto=require('node:crypto');
+  const logo=fs.readFileSync(path.join(__dirname,'../site-files/legal-logo.png'));
+  assert.equal(crypto.createHash('sha256').update(logo).digest('hex').slice(0,16),'5a015e4e0d239022');
+  assert.match(header,/src=\\"legal-logo\.png\\" alt=\\"Football Stories logo\\"/);
+  assert.match(read('videos.html'),/<link rel="icon" type="image\/png" href="legal-logo\.png"/);
+  assert.doesNotMatch(header,/data:image\/png;base64,/);
+  assert.doesNotMatch(read('videos.html'),/data:image\/png;base64,/);
+});

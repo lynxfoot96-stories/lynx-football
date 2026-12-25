@@ -1,6 +1,6 @@
 # Football Stories — v1.0 release priorities
 
-Updated on 2026-12-24 against the integrated release candidate and owner-reported preview tests.
+Updated on 2026-12-25 against the integrated release candidate and owner-reported preview tests.
 Do not redesign Home or Matches or increase football API request rates merely to improve audit scores.
 
 ## P0 — Accounts, security, and release blockers
@@ -31,6 +31,13 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [x] Remove diagonal accent lines from login, signup, reset and deletion artwork; style Back to account and immediately refresh the header and favorites upon successful deletion.
 - [x] Fix newsletter personalization to use only confirmed current-account or isolated guest favorites, preserve manual league choices and leave personalized alerts opt-in. All 99 mocked regression tests pass.
 - [ ] Verify revised account screens and opt-in/personalization behavior on the deployed preview, including on mobile.
+
+## Preview acceptance update — 2026-12-25
+- [x] Owner confirmed Microsoft sign-in/sign-up and inbox ownership confirmation, plus preference toggles. Google had already been verified. Cross-device sessions and installed-app OAuth still need real-device testing.
+- [x] Owner confirmed password recovery and newsletter code delivery; the test Brevo contact was verified. Scope the remaining newsletter checks to opt-out and cross-device behavior.
+- [x] The owner updated only the Preview football-data.org credential. A same-source preview redeployment was verified Ready. Top scorers returned data for all eight supported competitions (Premier League and Champions League owner-reported; La Liga, Serie A, Bundesliga, Ligue 1, Primeira Liga and Brasileirão API-tested). Reliable assists remain unavailable on the current provider plan; do not fabricate them. Bundesliga initially failed and then passed on retest.
+- [x] Shared header and Videos favicon now reference the existing, byte-identical legal-logo.png. Removed roughly 77 KB of repeated raw base64 from each file (~60 KB gzip each); actual network savings depend on cache state and compression. No layout or football provider changes.
+- [ ] Obtain live mobile/desktop PageSpeed baselines; local Chromium executable is unavailable in this workspace. Physical-device checks remain required.
 
 ## P1 — Performance and functional validation (next)
 - [ ] Capture mobile and desktop PageSpeed reports for Home, Matches and News before modifying working code. Prioritize observed LCP, INP and CLS issues plus accessibility.
