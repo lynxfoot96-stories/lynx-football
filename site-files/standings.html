@@ -989,6 +989,19 @@ function enableAppStandings(hasForm, data){
   select('short');
 }
 
+// Insert the resolved badge without serializing the live favorite button.
+function insertLeagueBadge(container, logo, abbr){
+  const badge = document.createElement(logo ? 'img' : 'div');
+  if (logo){
+    badge.src = logo;
+    badge.alt = '';
+  } else {
+    badge.className = 'league-badge-fallback';
+    badge.textContent = abbr;
+  }
+  container.prepend(badge);
+}
+
 async function loadStandings(){
   const mySeq = ++seq;
   const meta = STANDINGS_LEAGUES[standingsIndex];
@@ -1020,13 +1033,7 @@ async function loadStandings(){
       if (activeTab === 'news') renderLeagueHero();
       renderLeagueMenu();
     }
-    if (d.league.logo){
-      leagueIdEl.removeAttribute('data-fav-ready');
-      leagueIdEl.innerHTML = '<img src="' + d.league.logo + '" alt="" />' + leagueIdEl.innerHTML;
-    } else {
-      leagueIdEl.removeAttribute('data-fav-ready');
-      leagueIdEl.innerHTML = '<div class="league-badge-fallback">' + meta.abbr + '</div>' + leagueIdEl.innerHTML;
-    }
+    insertLeagueBadge(leagueIdEl, d.league && d.league.logo, meta.abbr);
 
     const hasForm = d.standings.some(function(r){ return r.form; });
     const legendSeen = {};

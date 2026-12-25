@@ -132,3 +132,30 @@ test('account deletion immediately switches favorites to guest context and ignor
   t.resume();await tick();await tick();assert.equal(t.api.newsletterSelection().scope,'fs96_favs_guest_isolated_v2');
   assert.equal(t.calls.length,1);
 });
+
+test('league standings badge resolution preserves the existing favorite button and its handler',()=>{
+  const html=read('standings.html');
+  const start=html.indexOf('function insertLeagueBadge(');
+  const end=html.indexOf('async function loadStandings(){',start);
+  assert.ok(start>=0&&end>start);
+  const context={document:{createElement:node}};
+  vm.runInNewContext(html.slice(start,end),context);
+  for(const [logo,abbr,tag] of [[crest,'PL','IMG'],['','PL','DIV']]){
+    let clicks=0;
+    const favorite={className:'fs-fav',click:()=>clicks++};
+    const names=node('span');
+    const card={children:[names,favorite],prepend(child){this.children.unshift(child);}};
+    context.insertLeagueBadge(card,logo,abbr);
+    assert.equal(card.children.length,3);
+    assert.equal(card.children[0].tagName,tag);
+    assert.equal(card.children[2],favorite);
+    card.children[2].click();assert.equal(clicks,1);
+    if(logo){assert.equal(card.children[0].src,logo);assert.equal(card.children[0].alt,'');}
+    else{assert.equal(card.children[0].className,'league-badge-fallback');assert.equal(card.children[0].textContent,abbr);}
+  }
+  // Do not reset the ready marker or serialize the button after the awaited API response.
+  const load=html.slice(end,html.indexOf('const hasForm',end));
+  assert.equal((load.match(/removeAttribute\('data-fav-ready'\)/g)||[]).length,1);
+  assert.match(load,/insertLeagueBadge\(leagueIdEl, d\.league && d\.league\.logo, meta\.abbr\)/);
+  assert.doesNotMatch(load,/\+\s*leagueIdEl\.innerHTML/);
+});
