@@ -7,13 +7,13 @@ const read=name=>fs.readFileSync(path.join(__dirname,'../site-files',name),'utf8
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 const ORIGIN='https://football.example.test';
-function worker({network=async()=>new Response('online'),fallback,cacheUnavailable=false}={}) {
+function worker({network=async req=>typeof req==='string'?new Response(req.endsWith('offline.html')?'<title>Offline — Football Stories</title><button id="retry">Try again</button>':'script',{headers:{'Content-Type':req.endsWith('offline.html')?'text/html':'application/javascript'}}):new Response('online'),fallback,cacheUnavailable=false}={}) {
   const handlers={},added=[],removed=[],stored=[],matches=[],calls=[];
-  const cache={add:async url=>added.push(url),put:async(req,res)=>stored.push({req,res})};
+  const cache={add:async url=>added.push(url),put:async(req,res)=>{if(typeof req==='string')added.push(req);else stored.push({req,res});}};
   let skip=0,claim=0;
   vm.runInNewContext(read('sw.js'),{
     self:{location:{origin:ORIGIN},addEventListener:(name,fn)=>handlers[name]=fn,skipWaiting:async()=>skip++,clients:{claim:async()=>claim++}},
-    caches:{open:async()=>cache,keys:async()=>['fs-static-v4','fs-static-v5','fs-static-v6','unrelated-cache'],delete:async key=>removed.push(key),match:async(req,opts)=>{matches.push({req,cacheName:opts?.cacheName});if(cacheUnavailable)throw Error('Storage disabled');return fallback;}},
+    caches:{open:async()=>cache,keys:async()=>['fs-static-v4','fs-static-v5','fs-static-v6','fs-static-v7','unrelated-cache'],delete:async key=>removed.push(key),match:async(req,opts)=>{matches.push({req,cacheName:opts?.cacheName});if(cacheUnavailable)throw Error('Storage disabled');return fallback;}},
     fetch:async(req,opts)=>{calls.push({req,opts});return network(req,opts);},URL,Response,Promise
   });
   async function lifecycle(name){const waits=[];handlers[name]({waitUntil:p=>waits.push(p)});await Promise.all(waits);}
@@ -28,8 +28,37 @@ function worker({network=async()=>new Response('online'),fallback,cacheUnavailab
 test('service worker updates its own static cache, keeping unrelated caches and preloading the offline page',async()=>{
   const w=worker();await w.lifecycle('install');await w.lifecycle('activate');
   assert.deepEqual(w.added,['./offline.html','./site-header.js']);
-  assert.deepEqual(w.removed,['fs-static-v4','fs-static-v5']);
+  assert.deepEqual(w.removed,['fs-static-v4','fs-static-v5','fs-static-v6']);
   assert.equal(w.skip,1);assert.equal(w.claim,1);
+});
+
+test('worker refuses redirected, private, missing or wrong offline documents instead of replacing the prior worker',async()=>{
+  const shell='<title>Offline — Football Stories</title><button id="retry">Try again</button>';
+  const cases=[
+    new Response('<title>Sign in</title>',{headers:{'Content-Type':'text/html'}}),
+    new Response(shell,{status:503,headers:{'Content-Type':'text/html'}}),
+    new Response(shell,{headers:{'Content-Type':'text/html','Cache-Control':'private'}}),
+    new Response(shell,{headers:{'Content-Type':'text/html','Cache-Control':'no-store'}}),
+    new Response(shell,{headers:{'Content-Type':'text/plain'}}),
+    new Response(shell,{headers:{'Content-Type':'text/html'}}),
+  ];
+  Object.defineProperty(cases[5],'redirected',{value:true});
+  for(const res of cases){
+    const w=worker({network:async()=>res});
+    await assert.rejects(w.lifecycle('install'));
+    assert.equal(w.skip,0);assert.equal(w.added.length,0);
+  }
+  const offline=worker({network:async()=>{throw Error('network')}});
+  await assert.rejects(offline.lifecycle('install'));assert.equal(offline.skip,0);
+});
+
+test('mandatory offline shell installs even if optional navigation script is unavailable or HTML',async()=>{
+  const w=worker({network:async(req,opts)=>{
+    assert.equal(opts.redirect,'error');assert.equal(opts.cache,'reload');
+    return new Response(req.endsWith('offline.html')?'<title>Offline — Football Stories</title><button id="retry">Try again</button>':'<title>Sign in</title>',{headers:{'Content-Type':'text/html'}});
+  }});
+  await w.lifecycle('install');
+  assert.deepEqual(w.added,['./offline.html']);assert.equal(w.skip,1);
 });
 
 test('service worker leaves scores, user sessions, account deletions, and external requests to the network',async()=>{
@@ -44,7 +73,7 @@ test('navigations are network-first and never cache account pages; offline uses 
   assert.equal(await res.text(),'online');assert.equal(w.calls[0].opts.cache,'no-cache');assert.equal(w.stored.length,0);
   const offline=worker({network:async()=>{throw Error('offline')},fallback:new Response('Offline shell')});
   assert.equal(await (await offline.request(ORIGIN+'/account.html','navigate')).text(),'Offline shell');
-  assert.deepEqual(offline.matches,[{req:'./offline.html',cacheName:'fs-static-v6'}]);
+  assert.deepEqual(offline.matches,[{req:'./offline.html',cacheName:'fs-static-v7'}]);
   assert.equal(offline.stored.length,0);
 });
 
@@ -61,7 +90,7 @@ test('only public static responses enter the cache, with fallback limited to the
   }
   const w=worker({network:async()=>{throw Error('offline')},fallback:new Response('cached')});
   assert.equal(await(await w.request(ORIGIN+'/site-header.js')).text(),'cached');
-  assert.equal(w.matches[0].cacheName,'fs-static-v6');
+  assert.equal(w.matches[0].cacheName,'fs-static-v7');
 });
 
 const marker='/* Installed PWA: detect newer production deployments without interrupting users. */';
@@ -141,5 +170,22 @@ test('public football pages have descriptions and domain-neutral sharing metadat
     assert.equal((head.match(/<meta\s+name="description"/g)||[]).length,1,name);
     for(const prop of ['og:type','og:site_name','og:title','og:description']) assert.equal((head.match(new RegExp('<meta property="'+prop+'"','g'))||[]).length,1,name+' '+prop);
     assert.doesNotMatch(head,/<meta property="og:url"/);
+  }
+});
+
+test('offline retry stays put without connectivity, then returns to intended page and prevents double-submit',()=>{
+  const html=read('offline.html'), start=html.indexOf("var b=document.getElementById('retry')");
+  const script=html.slice(start,html.indexOf('</script>',start));
+  function mount(pathname){
+    const events={},buttonEvents={},button={disabled:false,addEventListener:(k,fn)=>buttonEvents[k]=fn},status={textContent:''};
+    const nav={onLine:false},calls=[];
+    vm.runInNewContext(script,{document:{getElementById:id=>id==='retry'?button:status},navigator:nav,
+      location:{pathname,replace:p=>calls.push(p),reload:()=>calls.push('reload')},window:{addEventListener:(k,fn)=>events[k]=fn}});
+    return {events,button,status,nav,calls,click:()=>{if(!button.disabled)buttonEvents.click()}};
+  }
+  for(const [path,expected] of [['/offline.html','./index.html'],['/matches.html','reload'],['/account.html','reload']]){
+    const t=mount(path);t.click();assert.match(t.status.textContent,/Still offline/);assert.equal(t.calls.length,0);
+    t.nav.onLine=true;t.events.online();assert.match(t.status.textContent,/Connection restored/);
+    t.click();t.click();assert.deepEqual(t.calls,[expected]);assert.equal(t.button.disabled,true);
   }
 });
