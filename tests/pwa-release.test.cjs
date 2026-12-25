@@ -124,3 +124,22 @@ test('shared navigation and videos favicon reuse the existing identical logo ass
   assert.doesNotMatch(header,/data:image\/png;base64,/);
   assert.doesNotMatch(read('videos.html'),/data:image\/png;base64,/);
 });
+
+test('personalized pages request no indexing; public account deletion remains discoverable',()=>{
+  for(const name of ['following.html','privacy-settings.html','account.html','login.html','signup.html','reset-password.html']) {
+    assert.match(read(name),/<meta\s+name="robots"\s+content="noindex\b/i,name);
+  }
+  const sitemap=read('sitemap.xml');
+  for(const name of ['following.html','privacy-settings.html','account.html','login.html','signup.html','reset-password.html']) assert.ok(!sitemap.includes('/'+name+'</loc>'),name);
+  for(const name of ['delete-account.html','standings.html','clubs.html','matches.html']) assert.ok(sitemap.includes('/'+name+'</loc>'),name);
+  assert.doesNotMatch(read('delete-account.html'),/<meta\s+name="robots"\s+content="[^\"]*noindex/i);
+});
+
+test('public football pages have descriptions and domain-neutral sharing metadata',()=>{
+  for(const name of ['standings.html','clubs.html','matches.html']){
+    const head=read(name).split('</head>')[0];
+    assert.equal((head.match(/<meta\s+name="description"/g)||[]).length,1,name);
+    for(const prop of ['og:type','og:site_name','og:title','og:description']) assert.equal((head.match(new RegExp('<meta property="'+prop+'"','g'))||[]).length,1,name+' '+prop);
+    assert.doesNotMatch(head,/<meta property="og:url"/);
+  }
+});

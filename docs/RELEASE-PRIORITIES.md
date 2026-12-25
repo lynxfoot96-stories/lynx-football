@@ -8,7 +8,8 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [x] Add automated mocked OAuth and email-login regression tests.
 - [x] Owner confirmed Google login worked in the integrated preview. Email signup and confirmation/login were also reported successful.
 - [x] Verified the disposable email account and its saved Getafe favorite in Supabase; owner confirmed the corresponding Brevo contact was created and the Getafe crest displays in pinned favorites.
-- [ ] Microsoft Entra registration/provider configuration is resumed at the owner's request; awaiting the owner's Azure free-account setup/default directory. Complete the remaining sign-in, identity linking, cancellation, logout, session renewal, password recovery, cross-device Following synchronization and phone/PWA checks (see OAUTH-SETUP.md).
+- [x] Microsoft Entra registration and Supabase provider configuration completed; owner verified Microsoft and Google login.
+- [ ] Complete remaining identity-linking, cancellation, logout/session renewal, cross-device Following sync and installed PWA-specific checks (see OAUTH-SETUP.md).
 - [x] Implement gated in-app deletion and a public deletion resource with an email-request fallback; mocked cross-origin, recent-authentication, identity and failure tests pass.
 - [x] Disposable account deletion passed in the gated preview on 2026-12-24: owner submitted the request; Supabase verified zero remaining Auth user, identities, sessions, refresh tokens and storage objects for the test UUID; the Brevo screenshot returned to the original four contacts with the test contact absent. The preview-only test flag is configured off for the next deployment. Production deletion remains disabled until final approval (see ACCOUNT-DELETION-SETUP.md).
 - [x] Live database inventory confirmed three public tables, no public foreign keys referencing Auth users, and no Storage buckets or objects. RLS is enabled everywhere; `api_cache` and `players` are backend-only; `news_articles` permits public SELECT only for published rows, without public writes.
@@ -44,7 +45,7 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [x] Externalize identical homepage/legal-page embedded assets; homepage HTML reduced about 90%, legal pages about 92%. Reduce invisible news fetches and fix selected search accessibility issues.
 - [ ] Verify the integrated preview visually, run new PageSpeed measurements and continue targeting measured mobile bottlenecks.
 - [ ] Verify live fixtures, scores, stats and API failures without inventing missing stats or increasing refresh frequencies. Preview logs confirmed API-Football authentication failure; the owner will fix the score provider credential separately. Club/standings data uses Football-data.org. Verify both scoped preview credentials before redeploying, and keep production credentials unchanged.
-- [ ] Verify dynamic navigation, Following, news search, video playback, responsive layouts and light/dark mode.
+- [x] Owner confirmed the preview mobile navigation, Home, Matches, News, Videos, authentication, dark mode and favorite logos looked fine. Detailed individual device/browser and cross-device scenarios remain open.
 
 ## P1 — PWA device verification
 - [ ] Android Chrome and Samsung Internet; iPhone Safari and installed PWA.
@@ -53,10 +54,18 @@ Do not redesign Home or Matches or increase football API request rates merely to
 - [x] Mock-based PWA tests cover network-only API/account requests, static-cache isolation, offline navigation fallback, installed-app update prompts and exactly-once reload after service-worker activation or timeout. Real-device verification remains required.
 
 ## P2 — Web launch
-- [ ] Confirm permanent production domain before TWA packaging.
-- [x] Verified all 30 sitemap URLs map to existing files in the release source.
+- [ ] Final custom domain deferred by owner on 2026-12-25. Keep the existing public address unchanged; do not finalize verified Android app links or publish a signed production package until the domain is selected.
+- [x] Verified the original 30 sitemap URLs map to existing files in the release source; added the existing public standings page to the current-domain sitemap (31 entries).
 - [ ] Confirm the stable launch domain, complete canonical/OG metadata where missing, submit sitemap in Search Console, and verify indexing and sharing previews.
 - [ ] Verify analytics, cache effectiveness, actual provider traffic/cost and backup recovery.
+
+## Production activation gate — prepared 2026-12-25
+- Production still points to the existing main deployment; the integrated release and all changes remain Preview-only. Do not promote until owner explicitly approves.
+- Environment metadata (no values inspected): score and standings keys, Supabase server credentials, Brevo, Redis and cron variables are present for both environments; deployment-specific value validity is not guaranteed. The release-branch Redis overrides are scoped to Preview. Auth and deletion activation flags are Preview-only; test-account identifiers must NEVER be assigned to Production.
+- Latest preview read-only smoke tests: OAuth providers lists Google and Azure, unsigned session returns user:null, deletion gate returns enabled:false, yesterday's date scores returned ok:true (zero fixtures; this does not prove a fresh upstream call). No provider quotas or credential values changed.
+- Before release: separately confirm production football provider credentials and readiness; configure FS_OAUTH_GOOGLE_ENABLED=true and FS_OAUTH_MICROSOFT_ENABLED=true for Production, verify exact callback and recovery URLs for the chosen domain, and verify both sign-in methods. Only after completing the data-retention/privacy and cross-device deletion checks and explicit owner approval, set FS_BREVO_DEDICATED and FS_ACCOUNT_DELETION_ENABLED to true for Production. Test-user flags remain Preview-only. Verify a fresh disposable identity, never an owner/customer account. Do not send marketing or toggle scheduled delivery during smoke tests.
+- After the owner chooses a custom domain: configure DNS and TLS, update Supabase Site URL/approved redirects and OAuth callbacks as needed, canonical and social URL metadata, sitemap/robots, Search Console verification, app manifest scope, Android TWA verified links (Digital Asset Links), and public privacy/deletion URLs. Existing domain remains functional until migration is verified. Public pages use domain-neutral metadata for now.
+- Privacy/crawler readiness: Following and Privacy Settings now request no indexing; this is not access control. The signed-out account-deletion resource remains reachable and in the sitemap. Standings, Clubs and Matches now have domain-neutral share metadata.
 
 ## P2 — Android and Google Play
 - [ ] Confirm final app title/package ID/domain; inspect existing Android release scaffolding.
