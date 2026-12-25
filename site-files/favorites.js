@@ -86,10 +86,12 @@
   function syncFavorites(){
     if(checking||sending)return;
     checking=true;setScopeReady(false);var g=++generation;
-    fetch('/api/scores?action=me',{credentials:'same-origin',cache:'no-store'})
-      .then(function(r){if(!r.ok)throw Error('session');return r.json();})
-      .then(function(info){
+    var session=window.FS96Session ? window.FS96Session.read() :
+      fetch('/api/scores?action=me',{credentials:'same-origin',cache:'no-store'})
+        .then(function(r){if(r.status===401)return {user:null};if(!r.ok)throw Error('session');return r.json();});
+    session.then(function(info){
         if(g!==generation)return;
+        if(!info||!Object.prototype.hasOwnProperty.call(info,'user'))throw Error('Invalid session response');
         var email=info.user&&info.user.email?String(info.user.email).toLowerCase():'';
         if(!email){syncReady=false;activeEmail='';if(storageKey!==KEY)setScope(KEY);setScopeReady(true);return;}
         syncReady=false;activeEmail=email;
